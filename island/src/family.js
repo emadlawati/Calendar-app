@@ -28,7 +28,7 @@ export const ageOf = (born, now = new Date()) => {
   if (now.getMonth() < b.getMonth() || (now.getMonth() === b.getMonth() && now.getDate() < b.getDate())) y--
   return Math.max(0, y)
 }
-const sizeOf = age => Math.min(.86, .48 + Math.max(0, age - 1) * .035)
+export const sizeOf = age => Math.min(.86, .48 + Math.max(0, age - 1) * .035)
 
 export function makeFamily(scene, world, labels) {
   const actor = (char, x, z) => {

@@ -32,3 +32,12 @@ for (const id of ['isle', ...V.placeIds]) test(`everything can be reached: ${id}
 })
 test('the way in is never blocked', () => { for (const id of V.placeIds) { const s = V.go(id); assert.ok(V.free ? V.free(...s) : V.walkable(...s), id) } V.go('isle') })
 test('places put away are not on the boat list', async () => { const { PLACES } = await import('../src/places.js'), { PUT_AWAY } = await import('../src/catalog.js'); assert.ok(PLACES.length > 3 && !PLACES.some(p => PUT_AWAY.includes(p.id))) })
+test('prayer times over Muscat', async () => { // against published Ja'fari tables
+  const { prayerTimes, prayerNow } = await import('../src/prayer.js'), m = s => +s.slice(0, 2) * 60 + +s.slice(3)
+  for (const [day, ...t] of [['2026-01-01', '05:37', '06:49', '12:10', '17:47'], ['2026-03-20', '05:04', '06:11', '12:14', '18:31'], ['2026-06-21', '04:04', '05:21', '12:08', '19:12'], ['2026-09-15', '04:46', '05:53', '12:02', '18:24'], ['2026-12-23', '05:33', '06:45', '12:05', '17:41']]) {
+    const g = prayerTimes(day); ['fajr', 'sunrise', 'dhuhr', 'maghrib'].forEach((k, i) => assert.ok(Math.abs(g[k] - m(t[i])) <= 2, `${day} ${k}: ${g[k]} for ${m(t[i])}`))
+  }
+  const at = (s, zone = -240) => { const d = new Date(`2026-12-23T${s}:00+04:00`); d.getTimezoneOffset = () => zone; return prayerNow(d)?.id }
+  assert.deepEqual(['05:20', '05:40', '06:40', '07:00', '12:10', '13:10', '17:30', '17:50', '18:40'].map(s => at(s)), [undefined, 'fajr', 'fajr', undefined, 'dhuhr', undefined, undefined, 'maghrib', undefined])
+  assert.equal(at('17:50', 0), undefined) // travelling
+})

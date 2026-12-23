@@ -11,6 +11,9 @@ import { ZONES } from './world.js'
 import { PLACES, HOME, DRINKS, homeOf } from './places.js'
 import { COLORS, SPECIES, LOOKS } from './character.js'
 import { play, isMuted, toggleMute } from './sound.js'
+import { prayerNow, PRAYERS } from './prayer.js'
+import { prayingPicture } from './praying.js'
+import { ageOf, sizeOf } from './family.js'
 import { makeExtras, isDish, TREATS } from './extras.js'
 
 const $ = s => document.querySelector(s)
@@ -425,6 +428,7 @@ document.addEventListener('input', e => {
     who === 'me' ? game.preview({ ...coatOf(draft), equipped: mine().equipped }) : game.previewOf(who, { ...coatOf(draft), equipped: { hat: draft.hat, body: draft.body, back: draft.back } }) }
 })
 document.addEventListener('submit', async e => {
+  if (e.target.method === 'dialog') return
   e.preventDefault(); const f = e.target; if (!S) return begin()
   const d = Object.fromEntries(new FormData(f))
   document.activeElement?.blur()
@@ -454,6 +458,20 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) open(null) }
 addEventListener('resize', () => { if (sheet && !document.activeElement?.matches?.('input')) draw() })
 
 /* ---------- start ---------- */
+// At prayer time the island opens on all of us, praying together. A tap puts the picture away.
+let prayed = ''
+function prayer(again) {
+  const q = location.hostname === 'localhost' && new URLSearchParams(location.search).get('pray') // ?pray=fajr, for trying it out here
+  const now = q ? { id: q, key: q, name: PRAYERS[q], time: '' } : prayerNow(), el = $('#prayer')
+  if (!now || !mine().name || sheet === 'setup' || el.open || (again && prayed === now.key)) return
+  const f = S.family, name = k => S.players[k].name || S.players[k].realName, all = [name('a'), name('b'), f.kid?.name, f.cat?.name, f.memory?.name].filter(Boolean)
+  try {
+    const src = prayingPicture(now.id, { imad: S.players.a, budoor: S.players.b, kid: f.kid && { ...f.kid, size: sizeOf(ageOf(f.kid.born)) }, cat: f.cat, memory: f.memory })
+    el.innerHTML = `<img alt="${esc(all.slice(0, -1).join(', '))} and ${esc(all.at(-1))}, each praying on a prayer mat with a turbah" src="${src}"><div><p><b id="prayername">${now.name}</b>${now.time ? `<span>${now.time}</span>` : ''}</p><form method="dialog"><button class="btn main">Close</button></form></div>`
+    el.showModal(); prayed = now.key
+  } catch { /* a picture is never worth stopping the island for */ }
+}
+$('#prayer').addEventListener('click', () => $('#prayer').close())
 // The parcel is only for things finished elsewhere; once seen, or finished here, it is put away.
 const unpack = () => { if (S.parcel.length) call('unpack').then(n => { S.parcel = n.parcel }).catch(() => {}) }
 const welcomeBack = () => { if (S.parcel.length && mine().name && !sheet) { open('parcel'); play('open'); unpack() } }
@@ -510,6 +528,7 @@ async function begin() {
   $('#gate').hidden = true; document.body.classList.add('ready'); take(first, false); more.load()
   if (!mine().name) { who = 'me'; draft = { ...flat(mine()), name: mine().realName }; open('setup'); game.preview({ ...coatOf(draft), equipped: {} }) }
   else welcomeBack()
+  prayer()
   listen(S.channel, m => {
     if (m.who === S.me) { if (m.type === 'changed') refresh(); return }
     if (m.type === 'bye') { lastSeen = 0; return game.mate.online(false) }
@@ -530,7 +549,7 @@ async function begin() {
   setTimeout(() => here('hello'), 1500)
   setInterval(() => { if (!document.hidden) here('here'); if (Date.now() - lastSeen > 50000) game.mate.online(false) }, 20000)
   setInterval(() => { if (!document.hidden) refresh() }, 60000); setInterval(() => { if (!document.hidden) more.load() }, 300000)
-  document.addEventListener('visibilitychange', () => { if (document.hidden) tell({ type: 'bye' }); else { refresh().then(welcomeBack); more.load(); here('hello') } })
+  document.addEventListener('visibilitychange', () => { if (document.hidden) tell({ type: 'bye' }); else { prayer(true); refresh().then(welcomeBack); more.load(); here('hello') } })
   addEventListener('pagehide', () => tell({ type: 'bye' }))
 }
 begin()

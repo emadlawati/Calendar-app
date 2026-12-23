@@ -293,3 +293,10 @@ textarea:focus { outline: 0; border-color: var(--rose) }
 .shortcuts svg { width: 24px; height: 24px; color: var(--rose) }
 .menu + .zones { margin-top: 10px }
 .feast.open { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: 48px; text-align: start }
+#prayer { width: min(420px, 100vw - 32px); margin: auto; padding: 0; border: 0; border-radius: 28px; overflow: hidden; background: var(--paper); color: var(--ink); box-shadow: 0 14px 50px #3a1d3a55 }
+#prayer::backdrop { background: #4a2f4a99 }
+#prayer img { display: block; width: 100%; max-height: calc(100dvh - 130px); object-fit: cover; aspect-ratio: 960 / 1120 }
+#prayer div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px 14px 20px }
+#prayer p { display: grid }
+#prayer b { font-size: 23px; font-weight: 800; line-height: 1.15 }
+#prayer span { color: var(--soft-ink); font-size: 15px }

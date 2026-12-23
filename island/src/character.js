@@ -74,6 +74,10 @@ const veil = (h, p, c, edge) => {
   add(h, G.ring(.5, .042), edge, [0, -.005, .2], [1.165, 1.035, 1]); p.ears.forEach(e => { e.visible = false })
   add(p.body, G.lathe([[.27, .86], [.36, .72], [.42, .55], [.4, .54]]), c, [0, 0, .01], 1, [0, 0, 0], { side: 2 })
 }
+const bloom = (g, c, at, k = 1) => { add(g, G.ball(), c, at, .036 * k); add(g, G.ball(), '#ffe08a', at.map(v => v * 1.03), .017 * k) }
+const prayVeil = (h, p, c, edge, F) => { veil(h, p, c, edge); for (let i = 0; i < 26; i++) { const a = i * 2.4, th = .4 + (i % 6) * .25; bloom(h, F[i % 2], [Math.cos(a) * Math.sin(th) * .622, Math.sin(a) * Math.sin(th) * .557, -Math.cos(th) * .6]) } }
+const prayGown = (p, c, edge, F) => { robe(p, c, { r: .5, y: .05, w: .16 }); hem(p, edge, .49, .07, .022); cuffs(p, edge, .155)
+  for (let i = 0; i < 24; i++) { const a = i * 2.4, y = .14 + (i % 4) * .1, r = .5 - (y - .05) * .3; bloom(p.body, F[i % 2], [Math.sin(a) * r, y, Math.cos(a) * r]) } }
 Object.assign(WEAR, {
   kumma: g => { const h = group(g, [0, .36, -.02], 0); h.rotation.x = -.1; add(h, G.cyl(.4, .43, .24, 32), '#fffaf0', [0, .06, 0]); add(h, G.ball(), '#fffaf0', [0, .18, 0], [.4, .07, .4])
     for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2; add(h, G.ball(), i % 2 ? '#c98a4b' : '#3f9a8f', [Math.sin(a) * .418, .06, Math.cos(a) * .418], [.034, .06, .034]); add(h, G.ball(), '#c98a4b', [Math.sin(a + .17) * .41, .145, Math.cos(a + .17) * .41], .016); add(h, G.ball(), '#c98a4b', [Math.sin(a + .17) * .43, -.03, Math.cos(a + .17) * .43], .016) } },
@@ -83,6 +87,9 @@ Object.assign(WEAR, {
     for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; add(h, G.ball(), i % 2 ? '#e0a83f' : '#3f8f88', [Math.sin(a) * .5, .01 + Math.cos(a) * .04, Math.cos(a) * .5], .024) } },
   lihaf: (h, p) => { veil(h, p, '#f0783f', '#ffd05c'); for (let i = 0; i < 22; i++) { const a = i * 2.4, th = .35 + (i % 5) * .3; add(h, G.ball(), ['#d63f78', '#ffd05c', '#2f9c8f'][i % 3], [Math.cos(a) * Math.sin(th) * .625, Math.sin(a) * Math.sin(th) * .56, -Math.cos(th) * .605], .033) } },
   hijab: (h, p) => veil(h, p, '#e9cdd6', '#f4e0e6'),
+  // Prayer clothes, worn only in the prayer picture
+  prayveil: (h, p) => prayVeil(h, p, '#fffaf3', '#f7dbe4', ['#ee8fae', '#f6b7c9']), prayveilsmall: (h, p) => prayVeil(h, p, '#f6f0ff', '#e3d5fa', ['#b79be8', '#f6b7c9']),
+  praygown: (g, p) => prayGown(p, '#fffaf3', '#f7dbe4', ['#ee8fae', '#f6b7c9']), praygownsmall: (g, p) => prayGown(p, '#f6f0ff', '#e3d5fa', ['#b79be8', '#f6b7c9']),
   gradcap: g => { const h = group(g, [0, .4, 0]); h.rotation.x = -.06; add(h, G.cyl(.36, .4, .16, 28), '#33415f'); add(h, G.box(.98, .98, .05, .05), '#3c4c70', [0, .11, 0], 1, [Math.PI / 2, 0, .5]); add(h, G.ball(), '#ffd05c', [0, .15, 0], .045)
     add(h, G.cyl(.012, .012, .52, 6), '#ffd05c', [.24, .15, .1], 1, [0, -.4, Math.PI / 2]); add(h, G.cyl(.02, .05, .24, 10), '#ffd05c', [.49, .03, .2]) },
   headset: g => { add(g, G.ring(.57, .04, Math.PI), '#54506e', [0, .0, 0]); for (const s of [-1, 1]) { add(g, G.cyl(.17, .17, .12, 22), '#54506e', [s * .57, -.02, 0], 1, [0, 0, Math.PI / 2]); add(g, G.cyl(.11, .11, .135, 22), '#7fe0d0', [s * .572, -.02, 0], 1, [0, 0, Math.PI / 2]) }
