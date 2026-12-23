@@ -2,6 +2,8 @@ import type { Prisma } from "@prisma/client";
 import prisma, { scopedTransaction } from "./prisma";
 import { pushAndReport } from "./notify";
 import type { User } from "./types";
+import { randomUUID } from "crypto";
+import { BRICKS, partOf, roomOf } from "../../island/src/catalog.js";
 
 /**
  * The island's rules.
@@ -90,7 +92,36 @@ const listOf = (tag: string | null) => (tag === "husband" ? "a" : tag === "wife"
 const muscatDay = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Muscat" });
 type Worn = Record<string, string>;
 type Member = { name: string; color?: string; look?: Record<string, string>; equipped?: Worn; [k: string]: unknown };
+/** The new house: what is in place, who likes what, and looks saved for the real one. */
+type Idea = { id: string; room: string; picks: Worn; note: string; by: string | null; at: string };
+type Renovation = { rooms?: Record<string, Worn>; likes?: Record<string, Worn>; ideas?: Idea[] };
+const MAX_IDEAS = 40;
 type Family = { kid?: Member; cat?: Member; memory?: Member };
+
+/** One finish or style for one piece of one room, or a refusal. */
+function readPick(data: Record<string, unknown>) {
+  const { room, part, option } = data;
+  const piece = typeof room === "string" && typeof part === "string" ? partOf(room, part) : undefined;
+  if (!piece || typeof option !== "string" || !piece.options.includes(option)) throw new IslandError("Pick one of the choices shown.");
+  return { room: room as string, piece, option };
+}
+
+/**
+ * Change the new house. The row stays locked while it is read and rewritten,
+ * so two phones working on it together cannot lose each other's choices.
+ */
+async function rebuild(change: (now: Required<Renovation>, bricks: number) => number | void): Promise<void> {
+  await scopedTransaction(async (tx, coupleId) => {
+    await tx.$queryRaw`SELECT 1 FROM "IslandState" WHERE "coupleId" = ${coupleId} FOR UPDATE`;
+    const state = await tx.islandState.findUniqueOrThrow({ where: { coupleId } });
+    const now = { rooms: {}, likes: {}, ideas: [], ...(state.renovation as Renovation) };
+    const spent = change(now, state.bricks) ?? 0;
+    await tx.islandState.update({
+      where: { coupleId },
+      data: { renovation: now as unknown as Prisma.InputJsonObject, bricks: { decrement: spent } },
+    });
+  });
+}
 
 /** Colour and markings from the page, or a refusal. */
 function readCoat(data: Record<string, unknown>) {
@@ -138,6 +169,9 @@ async function settleRewards(): Promise<void> {
         return { taskId: t.id, coupleId, role, amount: role ? REWARD.pearls : REWARD.stars };
       }),
     });
+    if (paid.length) {
+      await tx.islandState.update({ where: { coupleId }, data: { bricks: { increment: paid.length * BRICKS } } });
+    }
     const sum = (role: string | null) =>
       paid.filter((r) => r.role === role).reduce((n, r) => n + r.amount, 0);
     if (sum(null)) {
@@ -200,6 +234,8 @@ export async function islandState(role: User) {
     shells: me.shellsDay === today ? me.shells : [],
     family: state.family,
     home: state.home,
+    bricks: state.bricks,
+    renovation: state.renovation,
     gift: !!(state.family as Family).cat && me.giftDay !== today,
     tasks: tasks.map((t) => ({
       id: t.id, title: t.title, list: listOf(t.personTag), tag: t.personTag,
@@ -272,6 +308,45 @@ export async function islandAct(role: User, action: string, data: Record<string,
       await prisma.islandState.updateMany({ data: { home } });
       return;
     }
+
+    // The first time a piece is done it costs bricks; changing it later is free.
+    case "renovate": {
+      const { room, piece, option } = readPick(data);
+      return rebuild((now, bricks) => {
+        const spent = now.rooms[room]?.[piece.id] ? 0 : piece.cost;
+        if (spent > bricks) throw new IslandError("A few more bricks for that. Every finished quest brings one.");
+        now.rooms = { ...now.rooms, [room]: { ...now.rooms[room], [piece.id]: option } };
+        return spent;
+      });
+    }
+
+    // One favourite each for every piece. Choosing it again takes it back.
+    case "like": {
+      const { room, piece, option } = readPick(data);
+      const me = sideOf(role)!, key = `${room}.${piece.id}`;
+      return rebuild((now) => {
+        const mine = { ...now.likes[me] };
+        if (mine[key] === option) delete mine[key];
+        else mine[key] = option;
+        now.likes = { ...now.likes, [me]: mine };
+      });
+    }
+
+    // A look kept for the real house. It may hold things not yet built here.
+    case "idea": {
+      const room = text("room"), given = data.picks && typeof data.picks === "object" ? (data.picks as Record<string, unknown>) : {};
+      if (!roomOf(room)) throw new IslandError("Pick one of the rooms shown.");
+      const picks: Worn = {};
+      for (const [part, option] of Object.entries(given)) picks[part] = readPick({ room, part, option }).option;
+      if (!Object.keys(picks).length) throw new IslandError("Try something in the room first, then save it.");
+      return rebuild((now) => {
+        if (now.ideas.length >= MAX_IDEAS) throw new IslandError("The ideas book is full. Remove one you no longer need.");
+        now.ideas = [{ id: randomUUID(), room, picks, note: text("note").slice(0, 200), by: sideOf(role), at: new Date().toISOString() }, ...now.ideas];
+      });
+    }
+
+    case "idea-drop":
+      return rebuild((now) => { now.ideas = now.ideas.filter((i) => i.id !== data.id); });
 
     case "gift": {
       const today = muscatDay();

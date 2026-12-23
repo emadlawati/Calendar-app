@@ -7,6 +7,8 @@ CREATE TABLE "IslandState" (
     "revealedAt" TIMESTAMP(3),
     "family" JSONB NOT NULL DEFAULT '{}',
     "home" JSONB NOT NULL DEFAULT '{}',
+    "bricks" INTEGER NOT NULL DEFAULT 6,
+    "renovation" JSONB NOT NULL DEFAULT '{}',
 
     CONSTRAINT "IslandState_pkey" PRIMARY KEY ("coupleId")
 );

@@ -166,3 +166,35 @@ legend { padding: 14px 2px 5px }
 @media (max-width: 460px) { .menu { grid-template-columns: repeat(2, 1fr) } }
 .rare .item:not(.on, .trying) { background: linear-gradient(160deg, #fff3d6, #ffe6ee 70%) }
 .grid + h3 { margin-top: 18px }
+
+/* The new house */
+#sheet[data-name=room] { height: 50dvh }
+button.chip { min-height: 40px; font-weight: 700 }
+.chip svg path, .chip svg rect { stroke: #b8553f }
+.zones .bar { margin-top: 5px }
+.zones .todo .badge { background: var(--blush); color: var(--rose) }
+.parts { display: flex; gap: 6px; overflow-x: auto; padding: 2px 16px 8px; scrollbar-width: none; flex: none; position: relative }
+.parts::-webkit-scrollbar { display: none }
+.parts button { flex: none; display: flex; align-items: center; gap: 5px; min-height: 42px; padding: 0 15px; border-radius: 21px; background: var(--blush); font-weight: 600; font-size: 15px }
+.parts [aria-selected=true] { background: var(--rose); color: #fff }
+.parts svg { width: 16px; height: 16px; color: var(--mint) }
+.parts [aria-selected=true] svg { color: #fff }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--gold) }
+.finishes .item { background: #fff; border-color: var(--line); padding: 5px 5px 8px; gap: 3px }
+.finishes .item img { max-width: none; aspect-ratio: 1.25; object-fit: cover; border-radius: 14px; background: linear-gradient(160deg, #cfe3e6, #b9cfd9) }
+.finishes .item.on { border-color: var(--rose); background: var(--blush) }
+.item small.liked { color: var(--rose-deep); font-size: 12.5px; line-height: 1.1; text-align: center }
+.liked svg { width: 13px; height: 13px }
+.dock { margin: 0; padding: 8px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1.5px solid var(--line) }
+.btn.round { width: 48px; min-height: 48px; padding: 0; border-radius: 50%; flex: none }
+.btn.loved { background: var(--rose); color: #fff }
+.btn:disabled { opacity: .55; cursor: default }
+.ideas { display: grid; gap: 8px }
+.ideas > li { display: grid; gap: 8px; padding: 12px; border-radius: 20px; background: #fff; border: 1.5px solid var(--line) }
+.ideas > li > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 8px }
+.ideas small { color: var(--soft-ink); font-size: 13px }
+.ideas p { font-weight: 600; overflow-wrap: anywhere }
+.chosen { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px }
+.chosen li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14.5px; font-weight: 600; line-height: 1.15 }
+.chosen img { width: 40px; height: 40px; border-radius: 11px; object-fit: cover; flex: none; background: #c5dae0 }
+.chosen small { display: block; font-weight: 500; color: var(--soft-ink) }

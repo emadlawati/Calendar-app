@@ -59,7 +59,9 @@ if (have.length === 0) {
 } else if (have.length !== TABLES.length) await stop(`Only some island tables exist: ${have.join(", ")}. Look before going on.`);
 
 // Columns added to the island's own tables since they were first made.
-const LATER = [["IslandState", "family", "JSONB NOT NULL DEFAULT '{}'"], ["IslandState", "home", "JSONB NOT NULL DEFAULT '{}'"], ["IslandPlayer", "look", "JSONB NOT NULL DEFAULT '{}'"], ["IslandPlayer", "giftDay", "TEXT"]];
+const LATER = [["IslandState", "family", "JSONB NOT NULL DEFAULT '{}'"], ["IslandState", "home", "JSONB NOT NULL DEFAULT '{}'"],
+  ["IslandState", "bricks", "INTEGER NOT NULL DEFAULT 6"], ["IslandState", "renovation", "JSONB NOT NULL DEFAULT '{}'"],
+  ["IslandPlayer", "look", "JSONB NOT NULL DEFAULT '{}'"], ["IslandPlayer", "giftDay", "TEXT"]];
 let behind = false;
 for (const [table, column, type] of have.length ? LATER : []) {
   const [there] = await p.$queryRaw`select 1 as ok from information_schema.columns where table_schema = 'public' and table_name = ${table} and column_name = ${column}`;

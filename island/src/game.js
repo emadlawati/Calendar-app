@@ -144,6 +144,7 @@ export function makeGame(canvas, on, first) {
     // With both here, the little one spends a while with each. Both phones agree on whose turn it is.
     const lead = together() && mateOnline && Math.floor(Date.now() / 9e4) % 2 === (first ? 1 : 0) ? mate : me
     family.update(t, dt, lead, portrait, spin)
+    if (peek?.work) for (const w of [me, mate, family.kid, family.cat, family.yami]) w.char.root.visible = false // nobody in the way while choosing
     if (me.sit && !me.wasSat) view.back = [view.dist, view.pitch], view.dist = 11.5, view.pitch = .4
     if (!me.sit && me.wasSat && view.back) [view.dist, view.pitch] = view.back
     if (me.sit !== me.wasSat) on.calm(!!me.sit)
@@ -195,7 +196,7 @@ export function makeGame(canvas, on, first) {
       family.set(s.family || {}, s.gift)
       me.look = a; dressUp(me); me.tag.textContent = a.name || ''; me.ready = !!a.name
       mate.ready = !!b.name; if (b.name) { mate.look = b; dressUp(mate); mate.name = b.name; tagText() }
-      world.setHome(s.home); got = s.shells; world.shells.forEach(h => { h.g.visible = !got.includes(h.n) }); world.flag.visible = s.unread > 0
+      world.setHome(s.home); world.setReno(s.renovation || {}, s.bricks || 0); got = s.shells; world.shells.forEach(h => { h.g.visible = !got.includes(h.n) }); world.flag.visible = s.unread > 0
       return world.setStars(s.stars, animate)
     },
     preview(look) { me.char.dress(look) },
@@ -208,6 +209,11 @@ export function makeGame(canvas, on, first) {
       if (world.place && !world.place.indoor) { peek = { x: 0, z: 0, y: 3.2, dist: 30, pitch: .24, until: performance.now() + 3000 }; view.at.set(0, 4.2, 0); view.d = 36; view.p = .24 } // take in the view first
     },
     home(h) { world.setHome(h) },
+    tryOn(t) { world.tryOn(t) },
+    look(room, part) { // turn to one piece of a room, or back to the player
+      const v = room && world.partView(room, part); if (v) { view.yaw = Math.round(view.yaw / (Math.PI * 2)) * Math.PI * 2; me.path = []; me.arrive = null }
+      peek = v ? { x: v[0], y: v[1] - 1, z: v[2], dist: v[3] * 1.22, work: true, pitch: part === 'floor' || part === 'rug' ? .72 : .3, until: Infinity } : null
+    },
     hold(item) { me.hold = item; dressUp(me) },
     holding: () => me.hold,
     steam(color) { burst(me.x + .3, 1.3, me.z, [color, '#ffffff'], 9, { heart: true }) },
@@ -248,13 +254,28 @@ export function makeGame(canvas, on, first) {
 
 // Wardrobe pictures: the player's own character wearing each item.
 let studio
-export function picture(look, slot) {
+function openStudio() {
   if (!studio) {
     const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(200, 200, false)
     const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, .1, 30), char = makeCharacter(), sun = new THREE.DirectionalLight('#fff4e0', 2.1)
     sun.position.set(3, 5, 5); scene.add(new THREE.HemisphereLight('#ffffff', '#ffe0ea', 1.8), sun, char.root)
     studio = { r, scene, cam, char, saved: new Map() }
   }
+  return studio
+}
+/** A thing on its own, turned a little and filling the frame. */
+export function still(key, make) {
+  const { r, scene, cam, char, saved } = openStudio()
+  if (!saved.has(key)) {
+    const g = make(), at = new THREE.Vector3(), size = new THREE.Vector3(), b = new THREE.Box3().setFromObject(g); b.getCenter(at); b.getSize(size)
+    scene.add(g); char.root.visible = false; const d = Math.max(size.x, size.y * 1.1, size.z) * 2.25
+    cam.position.set(at.x + d * .3, at.y + d * .24, at.z + d); cam.lookAt(at); r.render(scene, cam); saved.set(key, r.domElement.toDataURL())
+    scene.remove(g); char.root.visible = true; g.traverse(m => { if (m.isMesh) m.geometry.dispose() })
+  }
+  return saved.get(key)
+}
+export function picture(look, slot) {
+  openStudio()
   const key = JSON.stringify([look, slot, look.equipped.hat === 'namihat' && PAL]), { r, scene, cam, char, saved } = studio
   if (!saved.has(key)) {
     char.dress(look); char.phase = 0; char.update(1, 'idle'); const held = HELD.includes(look.equipped.back)

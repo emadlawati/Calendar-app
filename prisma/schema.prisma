@@ -462,6 +462,10 @@ model IslandState {
   family     Json      @default("{}")
   // Colours chosen for inside the house.
   home       Json      @default("{}")
+  // Shared pile that pays for the new house. Every finished quest adds to it.
+  bricks     Int       @default(6)
+  // The new house: { rooms, likes, ideas }. See island/src/catalog.js.
+  renovation Json      @default("{}")
 }
 
 model IslandPlayer {

@@ -3,9 +3,11 @@
 import * as THREE from 'three'
 import { G, add, group, bake, mat, rng, ramp } from './kit.js'
 import { landMesh, ratio, tree, palm, flower } from './world.js'
+import { installRenovation } from './renovate.js'
 
 export const PLACES = [
   { id: 'home', stars: 0, name: 'Home', text: 'Come in and make it yours' },
+  { id: 'newhouse', stars: 0, name: 'Our new house', text: 'Renovate it together, room by room' },
   { id: 'squ', stars: 4, name: 'SQU', text: 'The campus where it all began' },
   { id: 'bidbid', stars: 7, name: 'Bidbid', text: 'Palms, the fort, and feet in the falaj' },
   { id: 'wattayah', stars: 12, name: 'Wattayah', text: 'White houses under brown mountains' },
@@ -245,6 +247,7 @@ export function installPlaces(stage, W) {
   W.solid(-5.5, 6.45, .6); W.solid(-4.7, 6.1, .6); W.solid(-3.9, 5.75, .6); W.hit('coffee', -4.7, 1.2, 6.2, 1.35, { to: [-4.1, 7.5] }); bake(s)
   W.anim.push(dock(W.isle, 1.5, 12.1)); W.hit('boat', 2.7, .5, 13.4, 1.6, { to: [1.5, 11.7] })
 
+  installRenovation(W, BUILD, { start, outdoors, pair })
   let home = {}
   W.setHome = h => { home = h || {}; built.home?.paint(home) }
   W.steam = (x, y, z) => [x, y, z]
@@ -255,7 +258,7 @@ export function installPlaces(stage, W) {
     W.at = id; const P = W.place = id === 'isle' ? null : built[id] || BUILD[id]()
     W.isle.visible = !P; if (P) { P.g.visible = true; P.paint?.(home) }
     W.setSea(P); W.relight()
-    if (P) return from === 'quiet' ? [6.6, 2.9] : P.start
+    if (P) return built[from]?.back === id ? built[from].arrive : P.start // out of a room, back to its door
     return from === 'home' ? [0, -3] : [1.4, 11.2]
   }
   W.placeIds = Object.keys(BUILD)

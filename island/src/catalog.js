@@ -1,0 +1,86 @@
+// The new house: its rooms, what can be done in each, and what each piece costs
+// in bricks. The game draws from this list and src/lib/island.ts checks against
+// it, so there is only one. Adding a finish, a piece or a room starts here.
+
+/** Finishes: a pattern and its colours. renovate.js draws the patterns. */
+export const FINISH = {
+  // Floors
+  oak: ['Oak planks', 'planks', '#dfb98f', '#cfa679'], walnut: ['Walnut planks', 'planks', '#a67c5d', '#93694c'],
+  herringbone: ['Oak herringbone', 'herring', '#e0bb91', '#c99c70'], ashherring: ['Grey herringbone', 'herring', '#cdc6bf', '#aea69f'],
+  terrazzo: ['Terrazzo', 'terrazzo', '#f4ede4', '#d99a86', '#8fae9b', '#c9a45f'], marble: ['White marble', 'marble', '#f6f3f0', '#cfc9ca'],
+  emerald: ['Green marble', 'marble', '#5f8f7c', '#a9cdbb'], slate: ['Slate', 'large', '#8d929e', '#7a7f8b'], stone: ['Desert stone', 'large', '#e3d0b1', '#cfb993'],
+  checksage: ['Sage checks', 'check', '#f8f3e8', '#a9c1a3'], checkink: ['Classic checks', 'check', '#f8f5f2', '#5f5a6b'], checkrose: ['Rose checks', 'check', '#fff6f1', '#eeb0bd'],
+  hex: ['White hexagons', 'hex', '#fbf8f4', '#cfc6c2'], star: ['Blue star tiles', 'star', '#f4eee2', '#4f88a8', '#dcae5f'], stargreen: ['Green star tiles', 'star', '#f7f0e0', '#5d9a86', '#d98f6a'],
+  // Wall tiles
+  subway: ['White metro', 'metro', '#fdfbf8', '#d8d2cd'], subwaygreen: ['Green metro', 'metro', '#7faa90', '#c9dccd'], subwayblush: ['Blush metro', 'metro', '#f3bfc6', '#fbe6e6'],
+  zellige: ['Sea zellige', 'zellige', '#5fa9ac', '#d9ecea'], zelligesand: ['Sand zellige', 'zellige', '#e2c7a0', '#f6ead6'], zelligeblue: ['Blue zellige', 'zellige', '#5c84b5', '#dbe6f2'],
+  sticks: ['Tall sand tiles', 'sticks', '#ead9c1', '#fbf4ea'], stickssage: ['Tall sage tiles', 'sticks', '#a7bea0', '#e6eee0'], scales: ['Fish scales', 'scales', '#8ec3cf', '#eef8f9'],
+  // Paint
+  cream: ['Cream', 'paint', '#fdf1df'], white: ['Soft white', 'paint', '#fbf8f4'], blush: ['Blush', 'paint', '#f7d0d6'], sky: ['Sky', 'paint', '#cbe2f1'], sage: ['Sage', 'paint', '#c8d8bd'],
+  lilac: ['Lilac', 'paint', '#dacff0'], clay: ['Clay', 'paint', '#dfa98f'], navy: ['Midnight', 'paint', '#50648f'], forest: ['Forest', 'paint', '#6b8f7b'], butter: ['Butter', 'paint', '#fbe3a2'], greige: ['Warm grey', 'paint', '#d9d0c7'],
+  // Wood, metal, cloth
+  pale: ['Pale oak', 'paint', '#e4c39c'], wood: ['Walnut', 'paint', '#9b7052'], black: ['Charcoal', 'paint', '#57536a'], rose: ['Rose', 'paint', '#e58ea5'], mustard: ['Mustard', 'paint', '#e5b65a'],
+  gold: ['Brushed gold', 'metal', '#e3b45c'], chrome: ['Chrome', 'metal', '#c9d2db'], ink: ['Matt black', 'metal', '#4d495c'], copper: ['Copper', 'metal', '#d58d68'],
+}
+/** Choices that are a shape rather than a finish. */
+const STYLE = {
+  globes: 'Glass globes', cones: 'Metal cones', rattan: 'Rattan shades', lantern: 'Omani lantern',
+  round: 'Round mirror', arch: 'Arched mirror', wide: 'Wide mirror',
+  freestanding: 'Free-standing bath', walkin: 'Walk-in shower', both: 'Bath and shower',
+  shelves: 'Book wall', pegboard: 'Peg board', cabinets: 'Closed cabinets',
+  gaming: 'Gaming setup', printer: '3D printing bench', reading: 'Reading nook', weights: 'Weights corner',
+  panels: 'Wooden slats', moulding: 'Classic panels', curtain: 'Curtain wall', arches: 'Painted arch',
+  clouds: 'Clouds', rainbow: 'Rainbow', stars: 'Starry night', dunes: 'Desert dunes',
+  cot: 'Little cot', housebed: 'House bed', canopy: 'Canopy bed',
+  tent: 'Play tent', kitchenette: 'Play kitchen', rocker: 'Rocking horse',
+  fireplace: 'Fireplace', bookwall: 'Books and TV', majlis: 'Majlis corner',
+}
+const PAINT = ['white', 'cream', 'blush', 'sage', 'sky', 'clay', 'greige', 'navy'], METAL = ['gold', 'chrome', 'ink', 'copper']
+const part = (id, name, cost, options, look) => ({ id, name, cost, options, look }) // look: where the camera goes, [x, y, z, distance]
+const floor = o => part('floor', 'Floor', 2, o, [0, 0, .6, 12]), walls = (o = PAINT, name = 'Walls') => part('wall', name, 2, o, [0, 1.3, -1.6, 11.5])
+
+export const ROOMS = [
+  { id: 'kitchen', name: 'Kitchen', parts: [
+    floor(['terrazzo', 'checksage', 'herringbone', 'marble', 'stone', 'star', 'oak']), walls(),
+    part('tile', 'Splashback', 2, ['zellige', 'subway', 'sticks', 'zelligesand', 'subwaygreen', 'stargreen', 'marble'], [-.6, 1.3, -2.4, 7.5]),
+    part('cabinet', 'Cabinets', 2, ['sage', 'white', 'navy', 'pale', 'blush', 'forest', 'black'], [-.6, 1, -2.2, 9]),
+    part('counter', 'Counter', 1, ['marble', 'terrazzo', 'pale', 'emerald', 'slate'], [-.2, .9, -.9, 8]),
+    part('metal', 'Taps and handles', 1, METAL, [-.6, 1, -2.2, 6.5]), part('light', 'Lights', 1, ['globes', 'rattan', 'cones', 'lantern'], [.2, 1.7, 0, 8.5]),
+  ] },
+  { id: 'bathroom', name: 'Bathroom', parts: [
+    floor(['hex', 'checkink', 'terrazzo', 'marble', 'slate', 'star', 'checkrose']), walls(['subway', 'zellige', 'stickssage', 'marble', 'scales', 'zelligesand', 'subwayblush', 'emerald'], 'Wall tiles'),
+    part('upper', 'Upper walls', 1, PAINT, [0, 2.2, -2, 9.5]), part('bath', 'Bath or shower', 2, ['freestanding', 'walkin', 'both'], [1.7, .8, -1.5, 8]),
+    part('vanity', 'Basin cabinet', 2, ['pale', 'wood', 'white', 'sage', 'navy', 'blush'], [-1.7, .8, -2, 7]), part('mirror', 'Mirror', 1, ['arch', 'round', 'wide'], [-1.7, 1.7, -2.4, 6.5]),
+    part('metal', 'Taps and rails', 1, METAL, [-.6, 1.1, -2, 8]),
+  ] },
+  { id: 'office', name: 'Office', parts: [
+    floor(['oak', 'herringbone', 'walnut', 'ashherring', 'slate']), walls(),
+    part('desk', 'Desk', 2, ['pale', 'wood', 'white', 'black'], [-1.2, .8, -1.8, 7.5]), part('storage', 'Storage wall', 2, ['shelves', 'pegboard', 'cabinets'], [-1.2, 1.7, -2.5, 8]),
+    part('corner', 'Hobby corner', 2, ['gaming', 'printer', 'reading', 'weights'], [2.1, .9, -1.4, 7.5]), part('rug', 'Rug', 1, ['sage', 'blush', 'navy', 'butter', 'clay', 'greige'], [0, 0, .5, 9]),
+    part('light', 'Lights', 1, ['cones', 'globes', 'rattan', 'lantern'], [-.4, 1.7, 0, 8.5]),
+  ] },
+  { id: 'bedroom', name: 'Bedroom', parts: [
+    floor(['oak', 'herringbone', 'walnut', 'ashherring', 'marble']), walls(), part('feature', 'Wall behind the bed', 2, ['panels', 'moulding', 'arches', 'curtain'], [0, 1.6, -2.5, 8.5]),
+    part('bed', 'Bed frame', 2, ['pale', 'wood', 'white', 'blush', 'sage', 'navy'], [0, .7, -1.3, 8.5]), part('bedding', 'Bedding', 1, ['white', 'blush', 'sky', 'sage', 'lilac', 'mustard'], [0, .7, -1, 8]),
+    part('rug', 'Rug', 1, ['cream', 'blush', 'sage', 'navy', 'clay', 'greige'], [0, 0, .4, 9]), part('light', 'Lights', 1, ['rattan', 'globes', 'lantern', 'cones'], [0, 1.7, -1, 8.5]),
+  ] },
+  { id: 'nursery', name: "Yusr's room", parts: [
+    floor(['oak', 'checkrose', 'checksage', 'ashherring', 'herringbone']), walls(['blush', 'cream', 'sky', 'sage', 'lilac', 'butter', 'white']), part('mural', 'Wall painting', 2, ['clouds', 'rainbow', 'stars', 'dunes'], [0, 1.7, -2.5, 8]),
+    part('bed', 'Bed', 2, ['cot', 'housebed', 'canopy'], [-1.9, .8, -1.6, 7.5]), part('play', 'Play corner', 2, ['tent', 'kitchenette', 'rocker'], [2, .8, -1.5, 7.5]),
+    part('rug', 'Rug', 1, ['cream', 'rose', 'sky', 'sage', 'butter', 'lilac'], [0, 0, .5, 9]), part('light', 'Lights', 1, ['globes', 'rattan', 'cones', 'lantern'], [0, 1.7, -.4, 8.5]),
+  ] },
+  { id: 'living', name: 'Living room', parts: [
+    floor(['herringbone', 'oak', 'marble', 'walnut', 'terrazzo', 'stone']), walls(), part('feature', 'Main wall', 2, ['majlis', 'fireplace', 'bookwall'], [0, 1.3, -2.4, 8.5]),
+    part('sofa', 'Sofa', 2, ['cream', 'rose', 'sage', 'navy', 'mustard', 'greige'], [-2.2, .7, .1, 8]), part('table', 'Coffee table', 1, ['pale', 'wood', 'marble', 'emerald', 'black'], [0, .4, .3, 7]),
+    part('rug', 'Rug', 1, ['cream', 'clay', 'sage', 'navy', 'blush', 'greige'], [0, 0, .4, 9]), part('light', 'Lights', 1, ['lantern', 'globes', 'rattan', 'cones'], [0, 1.7, 0, 8.5]),
+  ] },
+]
+export const optionName = id => FINISH[id]?.[0] || STYLE[id] || id
+export const roomOf = id => ROOMS.find(r => r.id === id)
+export const partOf = (room, id) => roomOf(room)?.parts.find(p => p.id === id)
+export const doneIn = (rooms, id) => roomOf(id).parts.filter(p => rooms?.[id]?.[p.id]).length
+export const isFinished = (rooms, id) => doneIn(rooms, id) === roomOf(id).parts.length
+/** Every finished quest, whoever did it, puts this many in the shared pile. */
+export const BRICKS = 1
+/** Enough to start straight away. Also the column's default. */
+export const FIRST_BRICKS = 6

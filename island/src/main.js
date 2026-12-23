@@ -1,7 +1,10 @@
 import '@fontsource-variable/baloo-bhaijaan-2/wght.css'
 import './style.css'
 import { call, listen, send, localDay } from './net.js'
-import { makeGame, picture, HELD } from './game.js'
+import { makeGame, picture, still, HELD } from './game.js'
+import { ROOMS, FINISH, optionName, roomOf, partOf, doneIn, isFinished, BRICKS } from './catalog.js'
+import { swatch } from './finishes.js'
+import { model } from './renovate.js'
 import { ZONES } from './world.js'
 import { PLACES, HOME, DRINKS, homeOf } from './places.js'
 import { COLORS, SPECIES, LOOKS } from './character.js'
@@ -18,10 +21,12 @@ const I = {
   pearl: '<i class="pearl"></i>', repeat: svg('<path d="m17 3 3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4"/>'),
   boat: svg('<path d="M12 3v12M12 4c4 2 6 6 6 9h-6M4 16h16l-2.500 4h-11Z"/>'), cup: svg('<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5ZM16 10h1.500a2.500 2.500 0 0 1 0 5H16M8 3v2.500M12 3v2.500"/>'),
   lock: svg('<rect x="5" y="11" width="14" height="9" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  brick: svg('<rect x="3.500" y="5" width="17" height="14" rx="2.500"/><path d="M3.500 12h17M10 5v7M15 12v7"/>'), roller: svg('<rect x="4" y="4" width="13" height="6" rx="2"/><path d="M17 7h3v5h-8v3M10.500 15h3v6h-3Z"/>'), book: svg('<path d="M12 6c-2-1.500-5-2-8-1.500V19c3-.500 6 0 8 1.500 2-1.500 5-2 8-1.500V4.500C17 4 14 4.500 12 6ZM12 6v14"/>'),
 }
 
 let resting = false // the quest card was put away until the next visit
 let S, game, sheet = null, tab = 'mine', slot = 'hat', skip = 0, editing = null, draft = null, sure = null, who = 'me', lastSeen = 0, busy = false, version = 0
+let R = { room: null, part: null, picks: {} } // the room being worked on, and what is only being tried
 const mateId = () => S.me === 'a' ? 'b' : 'a', mine = () => S.players[S.me], mate = () => S.players[mateId()]
 const mateName = () => mate().name || mate().realName || 'Partner'
 const FUR = { cream: 'Cream', ginger: 'Ginger', smoke: 'Grey', night: 'Black', cocoa: 'Brown', bark: 'Dark brown', pink: 'Pink', sky: 'Sky blue', lilac: 'Lilac', mint: 'Mint' }
@@ -32,14 +37,16 @@ const tell = m => send({ ...m, who: S.me })
 
 /* ---------- state ---------- */
 function take(next, animate = true) {
-  const had = !!S, was = S?.stars ?? 0; S = next
+  const had = !!S, was = S?.stars ?? 0, before = S?.renovation?.rooms; S = next
+  const built = had && ROOMS.find(r => !isFinished(before, r.id) && isFinished(S.renovation?.rooms, r.id))
   const place = had && PLACES.find(p => p.stars > was && p.stars <= S.stars)
   const fresh = game.setState(S, animate && had)
   if (fresh.length) celebrate(fresh.at(-1))
   if (place) setTimeout(() => news('A new place to visit', place.name, 'Take the boat whenever you like'), fresh.length ? 5200 : 0)
+  if (built) { news('A room is finished', built.name, 'You did this together'); play('open'); game.cheer() }
   hud()
   const typing = document.activeElement?.matches?.('#sheet input, #sheet textarea')
-  if (sheet && sheet !== 'form' && sheet !== 'setup' && sheet !== 'home' && sheet !== 'parcel' && !typing) draw()
+  if (sheet && sheet !== 'form' && sheet !== 'setup' && sheet !== 'home' && sheet !== 'idea' && sheet !== 'parcel' && !typing) draw()
 }
 async function act(action, data) {
   if (busy) return null
@@ -60,6 +67,7 @@ const order = list => {
 }
 const isNow = t => !t.due || t.due <= localDay()
 const nextUp = () => [...order(S.me), ...order('shared')].filter(isNow)
+const bricks = n => `${n} brick${n === 1 ? '' : 's'}`
 const stars = n => `${n} star${n === 1 ? '' : 's'}`
 function level() {
   const i = ZONES.findIndex(z => S.stars < z.stars); if (i < 0) return { part: 1 }
@@ -75,6 +83,11 @@ function hud() {
       <div class="do"><button class="btn main" data-do="complete" data-id="${t.id}">${I.check}I did it!</button><div class="pair">${q.length > 1 ? '<button class="btn soft small" data-do="skip">Another</button>' : ''}<button class="btn soft small" data-do="rest">Not now</button></div></div>`
     : `<div class="what"><small>A quiet moment</small><p>Nothing to do. Enjoy the island.</p></div><div class="do"><button class="btn soft" data-do="add">${I.plus}Add a quest</button></div>`
   $('#next').hidden = resting && !!t
+  const at = game.at(), room = roomOf(at), rooms = S.renovation?.rooms
+  if (room || at === 'newhouse') { // while renovating, the card is about the house
+    $('#next').hidden = false
+    $('#next').innerHTML = `<div class="what"><small>${room ? `${doneIn(rooms, at)} of ${room.parts.length} done` : `${ROOMS.filter(r => isFinished(rooms, r.id)).length} of ${ROOMS.length} rooms finished`}</small><p>${room ? room.name : 'Our new house'}</p></div><div class="do"><button class="btn main" ${room ? `data-do="room" data-room="${at}"` : 'data-open="reno"'}>${I.roller}${room ? 'Renovate' : 'Choose a room'}</button></div>`
+  }
   $('#nav').innerHTML = [['quests', I.list, 'Quests', 0], ['outfits', I.shirt, 'Outfits', 0], ['island', I.map, 'Island', 0], ['mail', I.mail, 'Mail', S.unread]]
     .map(([k, i, name, c]) => `<button data-open="${k}" aria-label="${name}${c ? `, ${c} waiting` : ''}">${i}<span>${name}</span>${c ? `<em>${c > 99 ? '99+' : c}</em>` : ''}</button>`).join('')
 }
@@ -87,15 +100,15 @@ function celebrate(z) {
   news('New on your island', z.name, z.text)
 }
 function news(small, name, text) {
-  const el = $('#news'); el.innerHTML = `<small>${small}</small><b>${name}</b><span>${text}</span>`; el.classList.add('show')
+  $('#toast').classList.remove('show'); const el = $('#news'); el.innerHTML = `<small>${small}</small><b>${name}</b><span>${text}</span>`; el.classList.add('show')
   clearTimeout(newsTimer); newsTimer = setTimeout(() => el.classList.remove('show'), 4600)
 }
 
 /* ---------- going places ---------- */
 const here = (type = 'here') => tell({ type, ...game.me() })
 function go(id) {
-  const el = $('#veil'); clearTimeout(go.timer); el.classList.add('show'); play(id === 'home' || id === 'quiet' || game.at() === 'home' || game.at() === 'quiet' ? 'door' : 'open')
-  game.go(id); here(); go.timer = setTimeout(() => el.classList.remove('show'), 260)
+  const el = $('#veil'); clearTimeout(go.timer); el.classList.add('show'); play(id === 'home' || roomOf(id) || roomOf(game.at()) || id === 'quiet' || game.at() === 'home' || game.at() === 'quiet' ? 'door' : 'open')
+  game.go(id); here(); hud(); go.timer = setTimeout(() => el.classList.remove('show'), 260)
 }
 function hold(item) { game.hold(item); here() }
 
@@ -105,6 +118,7 @@ function open(name) {
   const had = sheet; sheet = name; sure = null
   if (name !== 'form') editing = null
   if (had === 'home') game.home(S.home)
+  if ((had === 'room' || had === 'idea') && name !== 'room' && name !== 'idea') { R = { room: null, part: null, picks: {} }; game.tryOn(null); game.look(null) }
   if (had === 'outfits' || had === 'setup') { game.preview(mine()); for (const k of ['kid', 'cat']) if (S.family[k]) game.previewOf(k, S.family[k]) }
   document.body.classList.toggle('sheeted', !!name); draw()
   if (name === 'mail' && S.unread) call('seen').then(n => { S = n; game.setState(S); hud() }).catch(() => {})
@@ -162,7 +176,7 @@ const SHEETS = {
   island() {
     const at = game.at(), isle = { id: 'isle', stars: 0, name: 'Our island', text: 'Back to the garden' }
     return head('Island', `<span class="chip">${I.star}<b>${S.stars}</b></span>`) + `<div class="body"><h3>Places</h3><ul class="zones">${[isle, ...PLACES].map(p => {
-      const on = S.stars >= p.stars, now = at === p.id || (p.id === 'squ' && at === 'quiet')
+      const on = S.stars >= p.stars, now = at === p.id || (p.id === 'squ' && at === 'quiet') || (p.id === 'newhouse' && !!roomOf(at))
       return `<li class="${on ? 'on' : ''}"><span class="badge">${on ? I.boat : I.lock}</span><div><b>${p.name}</b><span>${on ? p.text : `${stars(p.stars - S.stars)} to go`}</span></div>${now ? '<small>You are here</small>' : on ? `<button class="btn soft small" data-do="go" data-place="${p.id}" aria-label="Go to ${p.name}">Go</button>` : ''}</li>`
     }).join('')}</ul><h3>In the garden</h3><p class="lead">Finish shared quests to earn stars and grow the island.</p><ul class="zones">${ZONES.map(z => {
       const on = S.stars >= z.stars
@@ -185,6 +199,25 @@ const SHEETS = {
     return head('Decorate') + `<form class="body" id="decorate">${Object.entries(names).map(([k, n]) => `<fieldset><legend>${n}</legend><div class="pick dots">${Object.entries(HOME[k]).map(([v, c]) => `<label><input type="radio" name="${k}" value="${v}" ${draft[k] === v ? 'checked' : ''} aria-label="${v}"><span style="--c:${c}"></span></label>`).join('')}</div></fieldset>`).join('')}
       <fieldset><legend>Lights</legend><div class="wrap">${radios('light', draft.light, Object.entries(lights))}</div></fieldset><div class="foot"><button class="btn main">Save</button></div></form>`
   },
+  reno() {
+    const rooms = S.renovation?.rooms, ideas = S.renovation?.ideas || [], at = game.at()
+    return head('Our new house', `<span class="chip">${I.brick}<b>${S.bricks}</b></span>`) + `<div class="body"><p class="lead">Start in any room you like. Every quest either of you finishes brings ${BRICKS === 1 ? 'a brick' : bricks(BRICKS)}.</p>
+      <ul class="zones">${ROOMS.map(r => { const n = doneIn(rooms, r.id), full = n === r.parts.length
+        return `<li class="on ${full ? '' : 'todo'}"><span class="badge">${full ? I.check : I.roller}</span><div><b>${esc(r.name)}</b><span>${full ? 'Finished. Change anything, any time' : n ? `${n} of ${r.parts.length} done` : 'Ready when you are'}</span><i class="bar"><i style="width:${n / r.parts.length * 100}%"></i></i></div>${at === r.id ? '<small>You are here</small>' : `<button class="btn soft small" data-do="go" data-place="${r.id}" aria-label="Go to ${esc(r.name)}">Go in</button>`}</li>` }).join('')}</ul>
+      <h3>Ideas for the real house</h3>${ideas.length ? `<ul class="ideas">${ideas.map(i => `<li><div><b>${esc(roomOf(i.room)?.name)}</b><small>${i.by === S.me ? 'you' : esc(mateName())}, ${new Date(i.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</small></div>${chosen(i.room, i.picks)}${i.note ? `<p dir="auto">${esc(i.note)}</p>` : ''}<div class="pair"><button class="btn soft small" data-do="showIdea" data-id="${esc(i.id)}">See it in the room</button><button class="btn soft small" data-do="dropIdea" data-id="${esc(i.id)}">Remove</button></div></li>`).join('')}</ul>` : '<p class="lead">When you like how a room looks, save it here to use for the real one.</p>'}</div>`
+  },
+  room() {
+    const { room: id, part } = R, r = roomOf(id), p = partOf(id, part), built = S.renovation?.rooms?.[id] || {}, sel = R.picks[part] || built[part]
+    const like = (who, o) => S.renovation?.likes?.[who]?.[`${id}.${part}`] === o
+    const liked = o => like(S.me, o) && like(mateId(), o) ? 'You both love it' : like(S.me, o) ? 'You like it' : like(mateId(), o) ? `${esc(mateName())} likes it` : ''
+    const short = p.cost - S.bricks, say = !sel ? 'Pick one to try it' : sel === built[part] ? 'In place' : built[part] ? 'Change it, free' : short > 0 ? `${bricks(short)} to go` : `Put it in, ${bricks(p.cost)}`
+    return head(esc(r.name), `<button class="chip" data-open="reno" aria-label="${bricks(S.bricks)}. All rooms">${I.brick}<b>${S.bricks}</b></button>`) + `<div class="parts" role="tablist">${r.parts.map(q => `<button role="tab" aria-selected="${q.id === part}" data-do="part" data-part="${q.id}">${q.name}${R.picks[q.id] && R.picks[q.id] !== built[q.id] ? '<i class="dot" title="Trying"></i>' : built[q.id] ? I.check : ''}</button>`).join('')}</div>
+      <div class="body"><div class="grid finishes">${p.options.map(o => `<button class="item ${sel === o ? 'on' : ''}" data-do="try" data-option="${o}" aria-pressed="${sel === o}"><img alt="" src="${look(id, part, o)}"><b>${optionName(o)}</b>${liked(o) ? `<small class="liked">${I.heart}${liked(o)}</small>` : built[part] === o ? '<small>In place</small>' : ''}</button>`).join('')}</div></div>
+      <div class="foot dock"><button class="btn soft round ${sel && like(S.me, sel) ? 'loved' : ''}" data-do="like" aria-label="${sel && like(S.me, sel) ? 'Take back your heart' : 'I like this one'}" ${sel ? '' : 'disabled'}>${I.heart}</button><button class="btn soft round" data-do="keep" aria-label="Save this look for the real house">${I.book}</button><button class="btn main" data-do="build" ${!sel || sel === built[part] ? 'disabled' : ''}>${say}</button></div>`
+  },
+  idea() {
+    return head('Save this look') + `<form class="body" id="idea"><p class="lead">Kept with your ideas for the real ${esc(roomOf(R.room).name.replace(/^Yusr's room$/, 'room for Yusr').toLowerCase().replace('yusr', 'Yusr'))}.</p>${chosen(R.room, shown())}<label class="field">Note (optional)<input name="note" dir="auto" maxlength="200" placeholder="Shop, price, size" autocomplete="off" enterkeyhint="done"></label><div class="foot"><button type="button" class="btn soft" data-do="back">Back</button><button class="btn main">Save</button></div></form>`
+  },
   setup() {
     const d = draft, first = !mine().name, F = S.family, kid = who === 'kid'
     const tabs = [['me', 'You'], F.kid && ['kid', F.kid.name], F.cat && ['cat', F.cat.name]].filter(Boolean)
@@ -200,12 +233,17 @@ const SHEETS = {
       <div class="foot">${first || who !== 'me' ? '' : `<button type="button" class="btn soft" data-do="mute">Sound: ${isMuted() ? 'off' : 'on'}</button>`}<button class="btn main">${first ? 'Step onto the island' : 'Save'}</button></div></form>`
   },
 }
+/** What a choice looks like: its real pattern, or the piece itself. */
+const look = (room, part, o) => FINISH[o] ? swatch(o) : still(`${room}.${part}.${o}`, () => model(room, part, o))
+const shown = () => ({ ...S.renovation?.rooms?.[R.room], ...R.picks })
+const chosen = (room, picks) => `<ul class="chosen">${(roomOf(room)?.parts || []).filter(p => picks[p.id]).map(p => `<li><img alt="" src="${look(room, p.id, picks[p.id])}"><span><small>${p.name}</small>${optionName(picks[p.id])}</span></li>`).join('')}</ul>`
 function draw() {
   const el = $('#sheet')
   if (!sheet) { el.classList.remove('open'); el.inert = true; return game.setPortrait(false, 0) }
   const same = el.dataset.name === sheet, y = same ? el.querySelector('.body')?.scrollTop : 0
   el.dataset.name = sheet; el.innerHTML = SHEETS[sheet](); el.inert = false; el.classList.add('open')
   el.querySelector('.body').scrollTop = y || 0
+  const tabs = el.querySelector('.parts'), now = tabs?.querySelector('[aria-selected=true]'); if (now) tabs.scrollLeft = now.offsetLeft - (tabs.clientWidth - now.offsetWidth) / 2
   const pose = sheet === 'outfits' || sheet === 'setup'
   game.setPortrait(pose && (sheet === 'setup' ? who : 'me'), innerWidth < 700 ? el.offsetHeight : 1, sheet === 'outfits' && slot === 'back' && !!(sure || mine().equipped.back) && !HELD.includes(sure || mine().equipped.back))
 }
@@ -213,10 +251,11 @@ function draw() {
 /* ---------- actions ---------- */
 const DO = {
   async complete({ id }) {
-    const had = [S.stars, mine().pearls]
+    const had = [S.stars, mine().pearls, S.bricks]
     if (!await act('complete', { id })) return
     play('done'); game.cheer(); tell({ type: 'cheer' }); unpack()
-    const [s, p] = [S.stars - had[0], mine().pearls - had[1]], won = s > 0 ? `+${stars(s)}` : p > 0 ? `+${p} pearls` : ''
+    const [s, p] = [S.stars - had[0], mine().pearls - had[1]], won = s > 0 ? `+${stars(s)}` : p > 0 ? `+${p} pearls` : '', brick = S.bricks - had[2]
+    if (won && brick > 0) setTimeout(() => toast(`And ${brick === 1 ? 'a brick' : bricks(brick)} for the new house.`), sheet ? 2200 : 900)
     sheet || !won ? toast(`Done! ${won}`) : game.floatText(won)
   },
   async undo({ id }) { if (await act('undo', { id })) toast('Moved back to the list.') },
@@ -239,6 +278,22 @@ const DO = {
   },
   async wear({ item }) { sure = null; if (await act('wear', { item })) play('pop') },
   go({ place }) { open(null); go(place) },
+  room({ room, part }) { // the next thing to do, unless a piece was tapped
+    const r = roomOf(room), done = S.renovation?.rooms?.[room] || {}
+    R = { room, part: part || (r.parts.find(p => !done[p.id]) || r.parts[0]).id, picks: {} }; play('tap'); open('room'); game.look(room, R.part)
+  },
+  part({ part }) { R.part = part; play('tap'); game.look(R.room, part); $('#sheet').dataset.name = ''; draw() },
+  try({ option }) { R.picks[R.part] = option; play('pop'); game.tryOn(R); draw() },
+  async like() { const o = shown()[R.part]; if (!o) return; const had = S.renovation?.likes?.[S.me]?.[`${R.room}.${R.part}`] === o; if (await act('like', { room: R.room, part: R.part, option: o }) && !had) { play('hug'); if (S.renovation.likes?.[mateId()]?.[`${R.room}.${R.part}`] === o) toast('You both love this one.') } },
+  async build() {
+    const { room, part } = R, option = shown()[part], p = partOf(room, part), short = p.cost - S.bricks, done = !!S.renovation?.rooms?.[room]?.[part]
+    if (!done && short > 0) { play('no'); return toast('Try as much as you like. Finished quests bring the bricks.') }
+    if (await act('renovate', { room, part, option })) { delete R.picks[part]; game.tryOn(R); play('buy'); draw(); const v = p.look; game.burst(v[0], v[1] + .4, v[2] + .6, game.PARTY, 26); if (!isFinished(S.renovation.rooms, room)) toast(done ? `${p.name} changed.` : `${p.name} done. It looks lovely.`) }
+  },
+  keep() { if (!Object.keys(shown()).length) return toast('Try something in the room first, then save it.'); play('tap'); open('idea') },
+  back() { play('tap'); open('room') },
+  showIdea({ id }) { const i = S.renovation.ideas.find(q => q.id === id); if (!i) return; if (game.at() !== i.room) go(i.room); DO.room({ room: i.room, part: Object.keys(i.picks)[0] }); R.picks = { ...i.picks }; game.tryOn(R); draw() },
+  async dropIdea({ id }, b) { if (sure !== id) { sure = id; b.textContent = 'Tap again to remove'; return } sure = null; if (await act('idea-drop', { id })) toast('Removed.') },
   brew({ drink }) {
     play('brew'); hold(drink); game.steam(DRINKS[drink].steam); toast(`${DRINKS[drink].name}, just how you like it.`); draw()
   },
@@ -285,6 +340,7 @@ document.addEventListener('submit', async e => {
     if (await act('mail', { kind: 'note', body: d.body })) { play('hug'); toast(`Sent to ${mateName()}.`) }
     else if ($('#note')) $('#note').body.value = d.body
   }
+  if (f.id === 'idea' && await act('idea', { room: R.room, picks: shown(), note: d.note })) { play('buy'); open('room'); return toast('Saved with your ideas.') }
   if (f.id === 'decorate' && await act('home', d)) { play('buy'); open(null); game.cheer(); return toast('It looks lovely.') }
   if (f.id === 'profile' && await (who === 'me' ? act('profile', d) : act('family', { ...d, who }))) { play('buy'); open(null); game.cheer() }
 })
@@ -313,6 +369,8 @@ async function begin() {
       if (kind === 'boat') open('island')
       if (kind === 'exit') game.at() === 'home' || u.back ? go(u.back || 'isle') : open('island')
       if (kind === 'door') go('quiet')
+      if (kind === 'newdoor') open('reno')
+      if (kind === 'piece') DO.room(u)
       if (kind === 'karak') { play('brew'); hold('karak'); game.steam(DRINKS.karak.steam); toast('One karak, extra hot.') }
       if (kind === 'books' || kind === 'bookshop') { const put = game.holding() === 'book'; play('pop'); hold(put ? null : 'book'); toast(put ? 'Back on the shelf.' : 'A good book. Find somewhere to sit.') }
       if (kind === 'umbrellas') { const put = game.holding() === 'umbrella'; play('pop'); hold(put ? null : 'umbrella') }
