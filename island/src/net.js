@@ -29,8 +29,20 @@ const LEDGER = {
   complete: ({ id }) => http('PATCH', `/api/tasks/${id}`, { completed: true }),
   undo: ({ id }) => http('PATCH', `/api/tasks/${id}`, { completed: false }),
 }
+// Plans and wishes go through the same routes the calendar's own pages use, so
+// invitations, reminders and Google keep working exactly as they do there.
+const CALENDAR = {
+  'plan-add': ({ title, date, time, tag, category, notes }) => http('POST', '/api/events/create', { title: title.trim(), date, time: time || '00:00', allDay: !time, category, personTag: tag, notes: notes?.trim() || null }),
+  'plan-accept': ({ id }) => http('POST', '/api/events/action', { action: 'accept', eventId: id }),
+  'wish-add': ({ title }) => http('POST', '/api/bucket', { title }),
+  'wish-done': ({ id, completed }) => http('PATCH', `/api/bucket/${id}`, { completed }),
+}
+/** On this computer only: ?day=2027-03-10 tries out another day of the year. */
+export const isTest = location.hostname === 'localhost'
+const DAY = isTest && new URLSearchParams(location.search).get('day')
 export async function call(action, data = {}) {
-  if (!LEDGER[action]) return http('POST', '/api/island', { action, data })
+  if (CALENDAR[action]) return CALENDAR[action](data)
+  if (!LEDGER[action]) return http('POST', '/api/island', { action, data: DAY ? { ...data, day: DAY } : data })
   await LEDGER[action](data)
   return http('POST', '/api/island', { action: 'state' })
 }

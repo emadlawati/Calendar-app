@@ -123,3 +123,43 @@ export const TOYS = {
   trampoline: { name: 'Trampoline', price: 35, text: 'Boing' },
   ballpit: { name: 'Ball pit', price: 30, text: 'A hundred balls and one small cat' },
 }
+
+/* Cooked over the coals at our table. Nothing to buy and nothing to run out of. */
+export const GRILL = {
+  mashakeek: { name: 'Mashakeek', a: 'some mashakeek', secs: 4 }, steak: { name: 'Steak', a: 'a steak', secs: 5 },
+  burger: { name: 'Burger and fries', a: 'a burger and fries', secs: 5 },
+}
+/** Laid on the table when there is something to celebrate, or out of the pit at Eid. */
+export const FEAST = {
+  shuwa: { name: 'Shuwa', a: 'some shuwa' }, dates: { name: 'Dates', a: 'some dates' }, qahwa: { name: 'Qahwa', a: 'a finjan of qahwa', drink: true },
+  halwa: { name: 'Omani halwa', a: 'some Omani halwa' }, partycake: { name: 'Birthday cake', a: 'a slice of birthday cake' },
+}
+export const LAID = { ramadan: ['dates', 'qahwa'], fitr: ['halwa', 'dates', 'qahwa'], adha: ['halwa', 'dates', 'qahwa'], mawlid: ['halwa', 'qahwa'], national: ['halwa', 'qahwa'], birthday: ['partycake'], anniversary: ['strawcake'] }
+/** Hours the pit stays closed. Whenever they come back after that, it is ready. */
+export const PIT_HOURS = 8
+
+/* The album: only what they have found is ever shown. */
+export const SHELLS = {
+  scallop: ['Pink scallop', '#ffb3cc'], cowrie: ['Spotted cowrie', '#e9c79a'], moonshell: ['Moon shell', '#dfe4f2'], spiral: ['Tall spiral', '#f3c98a'], sand: ['Sand dollar', '#f4ead8'],
+  blue: ['Little blue mussel', '#7f9fd0'], star: ['Tiny starfish', '#ff9a7a'], pearl: ['Shell with a pearl', '#f6eef7'], fan: ['Lilac fan', '#c9b0ec'], abalone: ['Green abalone', '#8fd0be'],
+}
+export const SOUVENIRS = {
+  minibus: { name: 'Little red bus', text: 'From the stop by the clock' }, phonebox: { name: 'Tiny phone box', text: 'It does not ring' }, bigben: { name: 'Clock tower', text: 'Right twice a day' },
+  teatin: { name: 'Tea tin', text: 'Smells of a rainy morning' }, snowglobe: { name: 'Snow globe', text: 'Shake gently' }, guardbear: { name: 'Bear on guard', text: 'Very serious' },
+}
+
+/* The hobby room. */
+export const PRINTS = { cat: 'Cat', moon: 'Moon', heart: 'Heart', camel: 'Camel', fort: 'Fort tower', palm: 'Palm', rocket: 'Rocket', cup: 'Coffee cup', vase: 'Twisted vase', star: 'Star' }
+export const FILAMENT = { rose: '#ee7f9f', sky: '#8cc9ee', mint: '#8fd8c0', gold: '#f2c14e', lilac: '#c4a3ec', white: '#fffaf2', coral: '#ff9a7a', navy: '#5b6f9f' }
+export const MAX_PRINTS = 16, HOME_SHELF = 6, MAX_BOOKS = 200, FRAMES = 4
+
+/* Little habits. Private to each person: the other one only ever sees the plants. */
+export const HABITS = { prayer: 'Prayer', quran: 'Quran', water: 'Water', exercise: 'Exercise', reading: 'Reading' }
+/** Days of care each stage starts at. There is no way down. */
+export const GROWS = [0, 1, 3, 7, 14, 30, 60]
+export const plantStage = days => GROWS.filter(n => days >= n).length - 1
+
+/** For a birthday, prepared by the other one. */
+export const CAKES = { strawberry: 'Strawberries and cream', basque: 'San Sebastian', chocolate: 'Chocolate' }
+export const PARTY_COLORS = { rose: ['#f58bb0', '#ffd3e2', '#ffd05c'], sky: ['#8cc9ee', '#ffffff', '#ffd05c'], lilac: ['#c4a3ec', '#ffd3e2', '#ffffff'], garden: ['#8fd8c0', '#fff0a8', '#ff9a7a'] }
+export const SURPRISE_DAYS = 30

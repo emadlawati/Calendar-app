@@ -11,6 +11,7 @@ CREATE TABLE "IslandState" (
     "renovation" JSONB NOT NULL DEFAULT '{}',
     "farm" JSONB NOT NULL DEFAULT '{}',
     "play" JSONB NOT NULL DEFAULT '{}',
+    "extras" JSONB NOT NULL DEFAULT '{}',
 
     CONSTRAINT "IslandState_pkey" PRIMARY KEY ("coupleId")
 );
@@ -28,6 +29,7 @@ CREATE TABLE "IslandPlayer" (
     "shellsDay" TEXT,
     "shells" INTEGER[] DEFAULT ARRAY[]::INTEGER[],
     "giftDay" TEXT,
+    "habits" JSONB NOT NULL DEFAULT '{}',
     "mailSeen" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "parcelSeen" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 

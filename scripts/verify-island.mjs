@@ -233,6 +233,68 @@ try {
   check("three quick taps buy one swing", swings.filter((r) => r.status === 200).length === 1 && s.play.toys.join() === "slide,swing" && s.players.a.pearls === 35, [s.play, s.players.a.pearls]);
   check("another family's playground is untouched", (await isle(C.him)).body.play.toys.length === 0);
 
+  section("The calendar on the island");
+  const kidRow = await p.coupleUser.create({ data: { coupleId: A.id, kind: "child", name: "Kid", birthday: "05-02" } });
+  await p.coupleUser.updateMany({ where: { coupleId: A.id, role: "Wife" }, data: { birthday: "06-16" } });
+  await p.coupleUser.updateMany({ where: { coupleId: A.id, role: "Husband" }, data: { birthday: "08-18" } });
+  await p.specialDate.create({ data: { coupleId: A.id, title: "\u{1F48D} Anniversary", date: new Date("2000-07-22"), type: "annual", kind: "anniversary", createdBy: "Wife" } });
+  const al = async (who, day, month) => (await isle(who, "almanac", { day, month })).body;
+  const nowOf = async (day, who = A.him) => (await al(who, day)).now.map((e) => e.id + (e.who ? ":" + e.who : "")).join();
+  const looks = await Promise.all(["2027-02-10", "2027-03-10", "2027-05-17", "2027-08-14", "2026-11-20", "2027-05-02", "2027-06-16", "2027-07-22", "2027-04-10", "2027-01-31"].map((d) => nowOf(d)));
+  check("each day of the year wears its own look", looks.join(" ") === "ramadan fitr adha mawlid national birthday:kid birthday:b anniversary  ", looks);
+  const evA = await http(A.him, "POST", "/api/events/create", { title: "Dinner at home", date: "2027-04-10", time: "19:30", category: "betime", personTag: "couple", notes: null });
+  const mineToday = await al(A.him, "2027-04-10"), row = mineToday.events.find((e) => e.title === "Dinner at home");
+  check("a plan added here is in the calendar, on its own day", evA.status < 300 && row?.from === "2027-04-10" && row.to === "2027-04-10" && row.time === "19:30" && row.by === "a", [evA.status, row]);
+  check("a dinner lays the table", mineToday.tonight?.id === row?.id);
+  const month = await al(A.him, "2026-12-01", "2027-04");
+  check("another month can be opened", month.month === "2027-04" && month.today === "2026-12-01" && month.events.some((e) => e.id === row.id));
+  await http(A.her, "POST", "/api/events/action", { action: "accept", eventId: row.id });
+  check("she can say yes to it", row.waiting === true && (await al(A.him, "2027-04-10")).events.find((e) => e.id === row.id).waiting === false);
+  check("special days count down", (await al(A.him, "2027-07-20")).specials.some((x) => x.on === "2027-07-22" && x.days === 2 && x.title === "Anniversary"));
+  await http(A.him, "POST", "/api/bucket", { title: "See Japan" });
+  const w0 = (await al(A.him)).wishes[0]; await http(A.her, "PATCH", `/api/bucket/${w0?.id}`, { completed: true });
+  const w1 = (await al(A.him)).wishes; check("wishes are the bucket list, both ways", w0?.title === "See Japan" && !w0.completed && w1.length === 1 && w1[0].completed);
+  const theirsNow = await al(C.him, "2027-04-10"); check("another family sees none of it", !theirsNow.events.length && !theirsNow.wishes.length && !theirsNow.photos.length && !theirsNow.now.length);
+
+  section("Photos, album and hobbies");
+  const src = `/api/photos/memories/${A.id}/x.jpg`; await p.memory.create({ data: { coupleId: A.id, eventId: row.id, rating: 5, photos: JSON.stringify([src, "https://elsewhere.example/y.jpg"]), createdBy: "Wife" } });
+  check("their photos come over, and only their own", (await al(A.him)).photos.map((x) => x.src).join() === src);
+  s = (await isle(A.him, "frame", { n: 1, src })).body; check("one hangs in a frame", s.extras.frames[1] === src, s.extras?.frames);
+  check("a photo of another family cannot", (await isle(C.him, "frame", { n: 0, src })).status === 400 && (await isle(A.him, "frame", { n: 9, src })).status === 400 && (await isle(A.him, "frame", { n: 0, src: "https://elsewhere.example/y.jpg" })).status === 400);
+  s = (await isle(A.him, "taste", { id: "steak" })).body; check("a first taste goes in the album", !!s.extras.album.steak && (await isle(A.him, "taste", { id: "shuwa" })).status === 400 && (await isle(A.him, "taste", { id: "constructor" })).status === 400);
+  check("one souvenir a day", (await isle(A.him, "souvenir", { id: "minibus" })).status === 200 && (await isle(A.him, "souvenir", { id: "bigben" })).status === 400);
+  await Promise.all(Array.from({ length: 4 }, (_, i) => isle(A.him, "print", { design: "cat", color: ["rose", "white", "rose", "white"][i] })));
+  s = (await isle(A.him)).body; check("four prints at once are all kept", s.extras.prints.length === 4, s.extras.prints);
+  const pr = s.extras.prints[0]; s = (await isle(A.him, "print-move", { id: pr.id })).body; check("one can change shelves", s.extras.prints.find((q) => q.id === pr.id).home === !pr.home);
+  s = (await isle(A.him, "print-drop", { id: pr.id })).body; check("and be taken down", s.extras.prints.length === 3);
+  s = (await isle(A.him, "book-add", { title: "  A good book " })).body; check("a book goes on the shelf", s.extras.books[0]?.title === "A good book" && s.extras.books[0].by === "a" && (await isle(A.him, "book-add", { title: " " })).status === 400);
+  check("nothing made up is accepted", (await isle(A.him, "print", { design: "__proto__", color: "rose" })).status === 400);
+
+  section("Feasts and surprises");
+  check("the pit is for Eid", (await isle(A.him, "pit", { day: "2027-04-10" })).status === 400);
+  s = (await isle(A.him, "pit", { day: "2027-05-17" })).body; check("at Eid the shuwa goes in", s.extras.pit?.by === "a" && s.extras.pit.ready === false && (await isle(A.him, "pit", { day: "2027-05-17" })).status === 400);
+  const ex = (await p.islandState.findUniqueOrThrow({ where: { coupleId: A.id } })).extras; await p.islandState.update({ where: { coupleId: A.id }, data: { extras: { ...ex, pit: { ...ex.pit, at: new Date(Date.now() - 9 * 36e5).toISOString() } } } });
+  s = (await isle(A.him, "pit", { day: "2027-06-30" })).body; check("it waits, however late they come", s.extras.pit === null && !!s.extras.album.shuwa);
+  check("eidiya is for Eid, once from each", (await isle(A.him, "eidiya", { day: "2027-04-10" })).status === 400 && (await isle(A.him, "eidiya", { day: "2027-03-10" })).status === 200 && (await isle(A.him, "eidiya", { day: "2027-03-11" })).status === 400);
+  s = (await isle(A.him)).body; check("Eid clothes come with it and are never sold", s.players.a.owned.includes("eidwhite") && (await isle(A.him, "buy", { item: "eidrose" })).status === 400);
+  const secret = { who: "b", cake: "basque", colors: "lilac", letter: "For you only", day: "2027-06-01" }, colors = Object.keys((await import("../island/src/catalog.js")).PARTY_COLORS); secret.colors = colors[1];
+  check("he prepares her birthday", (await isle(A.him, "surprise", secret)).status === 200 && (await al(A.him, "2027-06-01")).prepare?.ready?.letter === "For you only");
+  check("not his own, and not too early", (await isle(A.him, "surprise", { ...secret, who: "a", day: "2027-08-10" })).status === 400 && (await isle(A.him, "surprise", { ...secret, day: "2027-03-20" })).status === 400);
+  await p.islandState.update({ where: { coupleId: A.id }, data: { revealedAt: new Date() } });
+  const peek = await isle(A.her, "almanac", { day: "2027-06-15" }), peekState = await isle(A.her); check("she finds no trace of it the day before", peek.status === 200 && !/For you only|basque/.test(peek.text + peekState.text) && peek.body.prepare === null, peek.body?.prepare);
+  const day = await al(A.her, "2027-06-16"); check("on the day it is hers", day.party?.letter === "For you only" && day.party.cake === "basque" && day.party.by === "a", day.party);
+
+  section("Habits are private");
+  s = (await isle(A.him, "habits", { chosen: ["quran", "water", "nonsense"] })).body; check("he chooses what to grow", s.habits.mine.map((h) => h.id).sort().join() === "quran,water", s.habits);
+  s = (await isle(A.him, "habit", { id: "water" })).body; check("tending it once makes a sprout", s.habits.mine.find((h) => h.id === "water").stage === 1 && s.habits.mine.find((h) => h.id === "water").today);
+  const hv = await isle(A.her); check("she sees plants, not what they are", hv.body.habits.theirs.slice().sort().join() === "0,1" && !/quran/i.test(hv.text), hv.body.habits);
+  s = (await isle(A.him, "habit", { id: "water" })).body; check("a slip can be taken back", s.habits.mine.find((h) => h.id === "water").stage === 0);
+  await p.islandPlayer.updateMany({ where: { coupleId: A.id, role: "Husband" }, data: { habits: { chosen: ["water"], plants: { water: { days: 14, last: "2020-01-01" } } } } });
+  s = (await isle(A.him)).body; check("years away and nothing has wilted", s.habits.mine[0].stage === 4, s.habits);
+  check("habits never reach the ledger", (await p.task.count({ where: { coupleId: A.id, title: { contains: "ater" } } })) === 0);
+  await p.islandState.update({ where: { coupleId: A.id }, data: { revealedAt: null } });
+  await p.coupleUser.delete({ where: { id: kidRow.id } });
+
   section("The reveal");
   await p.islandState.update({ where: { coupleId: A.id }, data: { revealedAt: new Date() } });
   s = (await isle(A.her)).body;

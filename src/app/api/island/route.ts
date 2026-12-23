@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 export const dynamic = "force-dynamic";
 import { getCurrentUser } from "@/lib/auth";
-import { IslandError, islandAct, islandOpenTo, islandState } from "@/lib/island";
+import { islandAct, islandOpenTo, islandState } from "@/lib/island";
+import { IslandError } from "@/lib/island-base";
+import { islandAlmanac } from "@/lib/island-more";
 
 /** One endpoint: do something (or nothing), then hand back the whole island. */
 export async function POST(request: Request) {
@@ -11,8 +13,10 @@ export async function POST(request: Request) {
     if (!(await islandOpenTo(user))) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
     const body = await request.json().catch(() => ({}));
+    const data = body.data && typeof body.data === "object" ? body.data : {};
+    // The calendar is asked for on its own, so an ordinary tap stays quick.
+    if (body.action === "almanac") return NextResponse.json(await islandAlmanac(user, data));
     if (body.action && body.action !== "state") {
-      const data = body.data && typeof body.data === "object" ? body.data : {};
       await islandAct(user, String(body.action), data);
     }
     return NextResponse.json(await islandState(user));

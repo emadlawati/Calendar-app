@@ -3,7 +3,9 @@ import prisma, { scopedTransaction } from "./prisma";
 import { pushAndReport } from "./notify";
 import type { User } from "./types";
 import { randomUUID } from "crypto";
-import { ANIMALS, BRICKS, FOODS, GROWN, KEEPSAKES, MAX_ANIMALS, partOf, roomOf, TOYS } from "../../island/src/catalog.js";
+import { IslandError, muscatDay, other, ownCouple, sideOf } from "./island-base";
+import { collect, gardens, moreAct, sharedExtras, shellKind } from "./island-more";
+import { ANIMALS, BRICKS, FEAST, FOODS, GRILL, GROWN, KEEPSAKES, MAX_ANIMALS, partOf, roomOf, TOYS } from "../../island/src/catalog.js";
 
 /**
  * The island's rules.
@@ -38,7 +40,7 @@ const HOME: Record<string, string[]> = {
 };
 const DRINKS: Record<string, string> = { latte: "a hot Spanish latte", v60: "a V60", matcha: "a matcha", karak: "a karak" };
 /** What one of them may make for the other. */
-const TREATS: Record<string, string> = { ...DRINKS, ...Object.fromEntries(Object.entries(FOODS).map(([id, f]) => [id, f.a])) };
+const TREATS: Record<string, string> = { ...DRINKS, ...Object.fromEntries(Object.entries({ ...FOODS, ...GRILL, ...FEAST }).map(([id, f]) => [id, f.a])) };
 
 /** Made for this family: the shop shows these first. */
 const SPECIAL = ([
@@ -80,18 +82,17 @@ const EVERYDAY = ([
   ["fairy", "Fairy wings", "back", 90], ["angel", "Cloud wings", "back", 120],
 ] as const);
 
-export const ITEMS = [...SPECIAL, ...EVERYDAY]
-  .map(([id, name, slot, price], i) => ({ id, name, slot, price, special: i < SPECIAL.length || OURS.includes(id) }))
+type Item = { id: string; name: string; slot: "hat" | "body" | "back"; price: number; special: boolean; gift: boolean };
+/** Never sold: the family's new clothes, which come with the first eidiya. */
+const EID: Item[] = ([["eidrose", "Eid jalabiya"], ["eidwhite", "Eid dishdasha"]] as const)
+  .map(([id, name]) => ({ id, name, slot: "body", price: 0, special: true, gift: true }));
+
+export const ITEMS: Item[] = [...SPECIAL, ...EVERYDAY]
+  .map(([id, name, slot, price], i): Item => ({ id, name, slot, price, special: i < SPECIAL.length || OURS.includes(id), gift: false }))
+  .concat(EID)
   .sort((a, b) => Number(b.special) - Number(a.special));
 
-/** Something the player can read and act on, as opposed to a fault. */
-export class IslandError extends Error {}
-
-const other = (role: User): User => (role === "Wife" ? "Husband" : "Wife");
-/** The page knows the two players as a and b. */
-const sideOf = (role: string | null) => (role === "Husband" ? "a" : role === "Wife" ? "b" : null);
 const listOf = (tag: string | null) => (tag === "husband" ? "a" : tag === "wife" ? "b" : "shared");
-const muscatDay = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Muscat" });
 type Worn = Record<string, string>;
 type Member = { name: string; color?: string; look?: Record<string, string>; equipped?: Worn; [k: string]: unknown };
 /** The new house: what is in place, who likes what, and looks saved for the real one. */
@@ -278,6 +279,8 @@ export async function islandState(role: User) {
     renovation: state.renovation,
     farm: { ...readFarm(state.farm), day: today },
     play: { toys: readToys(state.play) },
+    extras: sharedExtras(state.extras),
+    habits: gardens(role, players),
     gift: !!(state.family as Family).cat && me.giftDay !== today,
     tasks: tasks.map((t) => ({
       id: t.id, title: t.title, list: listOf(t.personTag), tag: t.personTag,
@@ -292,14 +295,6 @@ export async function islandState(role: User) {
       title: r.task.title, by: sideOf(r.task.completedBy), to: sideOf(r.role), amount: r.amount,
     })),
   };
-}
-
-/** CoupleUser is not a scoped model, so its family has to be named. */
-async function ownCouple(): Promise<string> {
-  const { getSessionCoupleId } = await import("./session");
-  const id = await getSessionCoupleId();
-  if (!id) throw new Error("No session");
-  return id;
 }
 
 export async function islandAct(role: User, action: string, data: Record<string, unknown>) {
@@ -470,7 +465,7 @@ export async function islandAct(role: User, action: string, data: Record<string,
     case "buy":
       return scopedTransaction(async (tx, coupleId) => {
         const item = ITEMS.find((i) => i.id === data.item);
-        if (!item) throw new IslandError("That is not in the shop.");
+        if (!item || item.gift) throw new IslandError("That is not in the shop.");
         const added = await tx.islandOwned.createMany({
           data: [{ coupleId, role, item: item.id }], skipDuplicates: true,
         });
@@ -509,10 +504,11 @@ export async function islandAct(role: User, action: string, data: Record<string,
         where: { role, OR: [{ shellsDay: null }, { shellsDay: { not: today } }] },
         data: { shellsDay: today, shells: [] },
       });
-      await prisma.islandPlayer.updateMany({
+      const found = await prisma.islandPlayer.updateMany({
         where: { role, shellsDay: today, NOT: { shells: { has: n as number } } },
         data: { shells: { push: n as number }, pearls: { increment: 2 } },
       });
+      if (found.count) await collect(shellKind(n as number, today));
       return;
     }
 
@@ -537,7 +533,7 @@ export async function islandAct(role: User, action: string, data: Record<string,
       return;
 
     default:
-      throw new IslandError("Unknown action.");
+      if (!(await moreAct(role, action, data))) throw new IslandError("Unknown action.");
   }
 }
 

@@ -6,12 +6,19 @@ import { landMesh, ratio, tree, palm, flower } from './world.js'
 import { installRenovation } from './renovate.js'
 import { installFarm } from './farm.js'
 import { installPlay } from './play.js'
+import { installGather } from './gather.js'
+import { installFestive } from './festive.js'
+import { souvenirModel } from './things.js'
+import { SOUVENIRS } from './catalog.js'
 
 export const PLACES = [
   { id: 'home', stars: 0, name: 'Home', text: 'Come in and make it yours' },
   { id: 'newhouse', stars: 0, name: 'Our new house', text: 'Renovate it together, room by room' },
   { id: 'farm', stars: 0, name: 'Our farm', text: 'Raise animals together' },
   { id: 'play', stars: 0, name: "Yusr's playground", text: 'Swings, a slide and things to climb' },
+  { id: 'table', stars: 0, name: 'Our table', text: 'The grill, a low table and a fire' },
+  { id: 'grove', stars: 0, name: 'The wishing garden', text: 'Wishes on a tree, and little habits growing' },
+  { id: 'den', stars: 0, name: 'Hobby room', text: 'Books, games, weights and the 3D printer' },
   { id: 'squ', stars: 4, name: 'SQU', text: 'The campus where it all began' },
   { id: 'bidbid', stars: 7, name: 'Bidbid', text: 'Palms, the fort, and feet in the falaj' },
   { id: 'wattayah', stars: 12, name: 'Wattayah', text: 'White houses under brown mountains' },
@@ -132,7 +139,7 @@ export function installPlaces(stage, W) {
       ;['#f9d3da', '#cfe4f2', '#cfdcc4', '#e5b65a'].forEach((c, i) => add(s, G.box(.26, .32, .02, .02), c, [-4.1 + (i % 2) * .3, 1.24 - (i >> 1) * .37, 1.47], 1, [-.12, 0, 0]))
       P.solid(-3.85, 1.6, .5); P.hit('paint', -3.8, .8, 1.6, .75, { to: [-2.9, 2] })
       // Pictures, plant
-      ;[[1, 2.2, '#f6b6c6'], [1.75, 2.4, '#a9cbe8'], [2.5, 2.15, '#f0c98a']].forEach(([x, y, c], i) => { add(s, G.box(.6, .6, .05, .03), '#ffffff', [x - .3, y, -3.45]); add(s, G.box(.46, .46, .03, .02), c, [x - .3, y, -3.42]); add(s, i === 1 ? G.star() : G.heart(), '#ffffff', [x - .3, y, -3.4], .11) })
+      W.furnish(P, s)
       add(s, G.cyl(.25, .2, .42, 16), '#fff3e6', [-4.1, .21, -2.9]); for (let i = 0; i < 8; i++) add(s, G.ball(), i % 2 ? '#7fbf8a' : '#98d29a', [-4.1 + Math.cos(i * .8) * .25, .85 + (i % 3) * .2, -2.9 + Math.sin(i * .8) * .2], [.1, .34, .06], [0, -i * .8, .5]); P.solid(-4.1, -2.9, .35)
       const bulbs = [...Array(26)].map((_, i) => { const m = add(P.g, G.ball(), new THREE.MeshBasicMaterial(), [-4.5 + i * .36, 3.05 - Math.abs(Math.sin(i * .5)) * .22, -3.38], .05); m.castShadow = false; return m }); P.anim.push(t => bulbs.forEach((b, i) => b.material.color.set('#fff0c0').lerp(new THREE.Color(['#ff9dbe', '#9adcf5', '#c8aef5'][i % 3]), .5 + .5 * Math.sin(t * 1.2 + i))))
       bake(s)
@@ -244,6 +251,8 @@ export function installPlaces(stage, W) {
       bench(s, -3, 3.2, .35, '#6f8f6a'); P.solid(-3, 3.2, .55); P.seat('park', pair(-3, 3.2, .35), -3, .6, 3.2, .9); for (const [x, z, k] of [[-5.2, 5.4, 2], [4.6, 6.4, 2], [-1.2, 6.9, 2]]) { if (x > -2) continue; tree(s, x, z, k, .9, R); P.solid(x, z, .5) }
       for (const [x, z] of [[-1.7, -1.9], [1.4, 3], [5, -2.1], [-6, -2.1]]) lamp(P, s, x, z, warm, '#3c4452')
       add(s, G.cyl(.2, .17, .55, 14), '#54506e', [1.9, .27, 6.6]); for (let i = 0; i < 3; i++) { add(s, G.cyl(.02, .02, .8, 6), '#8a5c43', [1.84 + i * .07, .6, 6.6], 1, [0, 0, (1 - i) * .12]); add(s, G.cone(.07, .5, 10), [RED, '#3f5877', '#f0c066'][i], [1.82 + i * .09, .72, 6.6], 1, [Math.PI, 0, (1 - i) * .12]) } P.solid(1.9, 6.6, .3); P.hit('umbrellas', 1.9, .5, 6.6, .6, { gap: .8 })
+      // A little stall of things to take home
+      const Sv = group(s, [-2.3, 0, .1], .3); add(Sv, G.box(1.7, .8, .7, .05), '#3f5877', [0, .4, 0]); add(Sv, G.box(1.85, .08, .85, .02), '#fff8ef', [0, .83, 0]); for (const x of [-.85, .85]) add(Sv, G.cyl(.04, .04, 2, 8), '#fff8ef', [x, 1, -.3]); for (let i = 0; i < 6; i++) add(Sv, G.box(.32, .05, 1.1, .02), i % 2 ? '#ffffff' : RED, [-.8 + i * .32, 2.02, .05], 1, [.28, 0, 0]); Object.keys(SOUVENIRS).forEach((k, i) => { const m = souvenirModel(k); m.position.set(-.7 + i * .28, .87, .08); m.traverse(q => { if (q.userData.clear) q.visible = false }); m.children.filter(q => q.userData.clear).forEach(q => q.removeFromParent()); Sv.add(m) }); P.block(-2.8, .2, -1.8, 0, .5); P.hit('stall', -2.3, 1.1, .1, 1, { to: [-1.9, 1.5] })
       bake(s)
       const N = 210, rain = new THREE.BufferGeometry(), pos = new Float32Array(N * 6), D = [...Array(N)].map(() => [R() * 24 - 12, R() * 11, R() * 24 - 12]); rain.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const lines = new THREE.LineSegments(rain, new THREE.LineBasicMaterial({ color: '#eaf3fb', transparent: true, opacity: .5 })); lines.frustumCulled = false; P.g.add(lines)
       P.anim.push((t, dt) => { D.forEach((d, i) => { d[1] -= dt * 8; if (d[1] < 0) d[1] = 11; pos.set([d[0], d[1], d[2], d[0] + .02, d[1] + .28, d[2]], i * 6) }); rain.attributes.position.needsUpdate = true })
@@ -262,16 +271,15 @@ export function installPlaces(stage, W) {
   W.solid(-5.5, 6.45, .6); W.solid(-4.7, 6.1, .6); W.solid(-3.9, 5.75, .6); W.hit('coffee', -4.7, 1.2, 6.2, 1.35, { to: [-4.1, 7.5] }); bake(s)
   W.anim.push(dock(W.isle, 1.5, 12.1)); W.hit('boat', 2.7, .5, 13.4, 1.6, { to: [1.5, 11.7] })
 
-  installRenovation(W, BUILD, { start, outdoors, pair, sleepers, covers }); installFarm(W, BUILD, { outdoors, pair, bench }); installPlay(W, BUILD, { outdoors, pair, bench })
+  installRenovation(W, BUILD, { start, outdoors, pair, sleepers, covers }); installFarm(W, BUILD, { outdoors, pair, bench }); installPlay(W, BUILD, { outdoors, pair, bench }); installGather(W, BUILD, { outdoors, pair, bench, room }); installFestive(W, built)
   let home = {}
   W.setHome = (h, made) => { home = h || {}; if (made) W.made = made; built.home?.paint(home) }
-  W.steam = (x, y, z) => [x, y, z]
   /** Moves this phone's view somewhere else and says where to stand. */
   W.go = id => {
     const from = W.at
     if (W.place) W.place.g.visible = false
     W.at = id; const P = W.place = id === 'isle' ? null : built[id] || BUILD[id]()
-    W.isle.visible = !P; if (P) { P.g.visible = true; P.paint?.(home) }
+    W.isle.visible = !P; if (P) { P.g.visible = true; P.paint?.(home); W.dressPlace?.(id) }
     W.setSea(P); W.relight()
     if (P) return built[from]?.back === id ? built[from].arrive : P.start // out of a room, back to its door
     return from === 'home' ? [0, -3] : [1.4, 11.2]

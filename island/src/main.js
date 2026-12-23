@@ -2,7 +2,7 @@ import '@fontsource-variable/baloo-bhaijaan-2/wght.css'
 import './style.css'
 import { call, listen, send, localDay } from './net.js'
 import { makeGame, picture, still, HELD } from './game.js'
-import { ROOMS, FINISH, optionName, roomOf, partOf, doneIn, isFinished, BRICKS, ANIMALS, YIELD, FOODS, KEEPSAKES, GROWN, MAX_ANIMALS, stageOf, TOYS } from './catalog.js'
+import { ROOMS, FINISH, optionName, roomOf, partOf, doneIn, isFinished, BRICKS, ANIMALS, YIELD, FOODS, KEEPSAKES, GROWN, MAX_ANIMALS, stageOf, TOYS, SHELLS } from './catalog.js'
 import { toyModel } from './play.js'
 import { makeAnimal } from './farm.js'
 import { swatch } from './finishes.js'
@@ -11,6 +11,7 @@ import { ZONES } from './world.js'
 import { PLACES, HOME, DRINKS, homeOf } from './places.js'
 import { COLORS, SPECIES, LOOKS } from './character.js'
 import { play, isMuted, toggleMute } from './sound.js'
+import { makeExtras, isDish, TREATS } from './extras.js'
 
 const $ = s => document.querySelector(s)
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -22,6 +23,7 @@ const I = {
   map: svg('<ellipse cx="12" cy="16.5" rx="9" ry="3.7"/><path d="M12 13V6c-2-2.500-5-2-6 0M12 6c2-2.500 5-2 6 0"/>'), mail: svg('<rect x="3" y="5.5" width="18" height="13.5" rx="3"/><path d="m4 8 8 6 8-6"/>'),
   star: svg('<path d="m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1.100 5.900L12 16.800l-5.300 2.900 1.100-5.900L3.500 9.700l5.900-.8Z"/>', 1), heart: svg('<path d="M12 20S3.500 15 3.500 9A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 8.500 2c0 6-8.500 11-8.500 11Z"/>', 1),
   pearl: '<i class="pearl"></i>', repeat: svg('<path d="m17 3 3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4"/>'),
+  cal: svg('<rect x="4" y="5" width="16" height="15.500" rx="3"/><path d="M4 10h16M8.500 3v4M15.500 3v4"/>'), left: svg('<path d="m14.500 6-6 6 6 6"/>'), right: svg('<path d="m9.500 6 6 6-6 6"/>'), photo: svg('<rect x="3.500" y="5" width="17" height="14" rx="3"/><path d="m4 16 4.500-4.500 4 4 2.500-2.500 5 4.500"/><circle cx="15.500" cy="9.500" r="1.200"/>'), sprout: svg('<path d="M12 20v-8M12 13c0-4-3-6-7-6 0 4 3 6 7 6ZM12 11c0-3.500 2.500-5.500 7-5.500 0 4-3 6-7 5.500Z"/>'),
   boat: svg('<path d="M12 3v12M12 4c4 2 6 6 6 9h-6M4 16h16l-2.500 4h-11Z"/>'), cup: svg('<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5ZM16 10h1.500a2.500 2.500 0 0 1 0 5H16M8 3v2.500M12 3v2.500"/>'),
   lock: svg('<rect x="5" y="11" width="14" height="9" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   brick: svg('<rect x="3.500" y="5" width="17" height="14" rx="2.500"/><path d="M3.500 12h17M10 5v7M15 12v7"/>'), roller: svg('<rect x="4" y="4" width="13" height="6" rx="2"/><path d="M17 7h3v5h-8v3M10.500 15h3v6h-3Z"/>'), book: svg('<path d="M12 6c-2-1.500-5-2-8-1.500V19c3-.500 6 0 8 1.500 2-1.500 5-2 8-1.500V4.500C17 4 14 4.500 12 6ZM12 6v14"/>'),
@@ -30,7 +32,6 @@ const I = {
 let resting = false // the quest card was put away until the next visit
 let S, game, sheet = null, tab = 'mine', slot = 'hat', skip = 0, editing = null, draft = null, sure = null, who = 'me', lastSeen = 0, busy = false, version = 0
 let pet = null, adopt = { kind: null, coat: null }, sips = 0 // the animal being looked at, the one being chosen, and how much of the cup is gone
-const TREATS = { ...DRINKS, ...FOODS }
 let R = { room: null, part: null, picks: {} } // the room being worked on, and what is only being tried
 const mateId = () => S.me === 'a' ? 'b' : 'a', mine = () => S.players[S.me], mate = () => S.players[mateId()]
 const mateName = () => mate().name || mate().realName || 'Partner'
@@ -51,7 +52,7 @@ function take(next, animate = true) {
   if (built) { news('A room is finished', built.name, 'You did this together'); play('open'); game.cheer() }
   hud()
   const typing = document.activeElement?.matches?.('#sheet input, #sheet textarea')
-  if (sheet && sheet !== 'form' && sheet !== 'setup' && sheet !== 'home' && sheet !== 'idea' && sheet !== 'parcel' && !typing) draw()
+  if (sheet && sheet !== 'form' && sheet !== 'setup' && sheet !== 'home' && sheet !== 'idea' && sheet !== 'parcel' && !KEEP.includes(sheet) && !typing) draw()
 }
 async function act(action, data) {
   if (busy) return null
@@ -86,7 +87,7 @@ function hud() {
   const from = t && (t.list === 'shared' ? 'Shared quest' : t.created_by !== S.me ? `Quest from ${esc(mateName())}` : 'Whenever you like')
   $('#next').innerHTML = t ? `<div class="what"><small>${from}</small><p dir="auto">${esc(t.title)}</p></div>
       <div class="do"><button class="btn main" data-do="complete" data-id="${t.id}">${I.check}I did it!</button><div class="pair">${q.length > 1 ? '<button class="btn soft small" data-do="skip">Another</button>' : ''}<button class="btn soft small" data-do="rest">Not now</button></div></div>`
-    : `<div class="what"><small>A quiet moment</small><p>Nothing to do. Enjoy the island.</p></div><div class="do"><button class="btn soft" data-do="add">${I.plus}Add a quest</button></div>`
+    : `<div class="what"><small>${more.line() || 'A quiet moment'}</small><p>Nothing to do. Enjoy the island.</p></div><div class="do"><button class="btn soft" data-do="add">${I.plus}Add a quest</button></div>`
   $('#next').hidden = resting && !!t
   const at = game.at(), room = roomOf(at), rooms = S.renovation?.rooms
   if (room || at === 'newhouse') { // while renovating, the card is about the house
@@ -103,9 +104,10 @@ function hud() {
     $('#next').hidden = false
     $('#next').innerHTML = `<div class="what"><small>${esc(kidName())}'s playground</small><p>${n ? `${n} thing${n === 1 ? '' : 's'} to play on` : 'Pick her first toy'}</p></div><div class="do"><button class="btn main" data-open="toys">${I.star}Toys</button></div>`
   }
+  const ours = more.card(at); if (ours) { $('#next').hidden = false; $('#next').innerHTML = ours }
   const cup = game.holding(), show = game.canSip() && (cup || game.me().sit)
-  $('#sip').hidden = !show; $('#sip').innerHTML = `${I.cup}${Object.hasOwn(FOODS, cup || '') ? 'Take a bite' : 'Take a sip'}`
-  $('#nav').innerHTML = [['quests', I.list, 'Quests', 0], ['outfits', I.shirt, 'Outfits', 0], ['island', I.map, 'Island', 0], ['mail', I.mail, 'Mail', S.unread]]
+  $('#sip').hidden = !show; $('#sip').innerHTML = `${I.cup}${isDish(cup) ? 'Take a bite' : 'Take a sip'}`
+  $('#nav').innerHTML = [['quests', I.list, 'Quests', 0], ['calendar', I.cal, 'Calendar', more.invites()], ['outfits', I.shirt, 'Outfits', 0], ['island', I.map, 'Island', 0], ['mail', I.mail, 'Mail', S.unread]]
     .map(([k, i, name, c]) => `<button data-open="${k}" aria-label="${name}${c ? `, ${c} waiting` : ''}">${i}<span>${name}</span>${c ? `<em>${c > 99 ? '99+' : c}</em>` : ''}</button>`).join('')
 }
 let toastTimer, newsTimer
@@ -127,13 +129,13 @@ function go(id) {
   const el = $('#veil'); clearTimeout(go.timer); el.classList.add('show'); play(id === 'home' || roomOf(id) || roomOf(game.at()) || id === 'quiet' || game.at() === 'home' || game.at() === 'quiet' ? 'door' : 'open')
   game.go(id); here(); hud(); go.timer = setTimeout(() => el.classList.remove('show'), 260)
 }
-function hold(item) { sips = 0; game.hold(item); here(); hud() }
+function hold(item) { sips = 0; game.hold(item); here(); hud(); if (item) more.taste(item) }
 function sip() {
   const cup = game.holding(); if (!game.sip()) return
   tell({ type: 'sip' }); if (!cup || ++sips < 5) return
-  setTimeout(() => { if (game.holding() !== cup) return; hold(null); play('pop'); toast(Object.hasOwn(FOODS, cup) ? 'All gone. Delicious.' : 'All gone. That was lovely.') }, 1900)
+  setTimeout(() => { if (game.holding() !== cup) return; hold(null); play('pop'); toast(isDish(cup) ? 'All gone. Delicious.' : 'All gone. That was lovely.') }, 1900)
 }
-function busyWith(mode, secs, item, then) { game.doing(mode, secs, then, item); tell({ type: 'doing', mode, left: secs, item }) }
+function busyWith(mode, secs, item, then, face) { game.doing(mode, secs, then, item, face); tell({ type: 'doing', mode, left: secs, item }) }
 const beast = (kind, coat, days) => still(`animal.${kind}.${coat}.${stageOf(days)}`, () => makeAnimal(kind, coat, stageOf(days)).root)
 const animal = id => S.farm.animals.find(a => a.id === id)
 const canGive = a => ANIMALS[a.kind].gives && a.days >= GROWN && a.gave !== S.farm.day
@@ -154,6 +156,7 @@ function open(name) {
   if ((had === 'room' || had === 'idea') && name !== 'room' && name !== 'idea') { R = { room: null, part: null, picks: {} }; game.tryOn(null); game.look(null) }
   if (had === 'outfits' || had === 'setup') { game.preview(mine()); for (const k of ['kid', 'cat']) if (S.family[k]) game.previewOf(k, S.family[k]) }
   document.body.classList.toggle('sheeted', !!name); draw()
+  if (name) more.opened(name)
   if (name === 'mail' && S.unread) call('seen').then(n => { S = n; game.setState(S); hud() }).catch(() => {})
 }
 const head = (title, extra = '') => `<header><h2>${title}</h2>${extra}<button class="icon" data-open="" aria-label="Close">${I.close}</button></header>`
@@ -201,14 +204,14 @@ const SHEETS = {
   outfits() {
     const p = mine()
     return head('Outfits', `<span class="chip">${I.pearl}<b>${p.pearls}</b></span>`) + `<div class="tabs" role="tablist">${[['hat', 'Hats'], ['body', 'Clothes'], ['back', 'Extras']].map(([k, n]) => `<button role="tab" aria-selected="${slot === k}" data-slot="${k}">${n}</button>`).join('')}</div>
-      <div class="body">${[[true, 'One of a kind'], [false, 'Everyday']].map(([sp, title]) => `<h3>${title}</h3><div class="grid ${sp ? 'rare' : ''}">${S.items.filter(i => i.slot === slot && !!i.special === sp).map(i => {
+      <div class="body">${[[true, 'One of a kind'], [false, 'Everyday']].map(([sp, title]) => `<h3>${title}</h3><div class="grid ${sp ? 'rare' : ''}">${S.items.filter(i => i.slot === slot && !!i.special === sp && (!i.gift || p.owned.includes(i.id))).map(i => {
         const own = p.owned.includes(i.id), on = p.equipped[i.slot] === i.id, trying = sure === i.id
         return `<button class="item ${on ? 'on' : ''} ${trying ? 'trying' : ''}" data-do="${own ? 'wear' : 'buy'}" data-item="${i.id}" aria-label="${esc(i.name)}, ${on ? 'wearing, tap to take off' : own ? 'owned, tap to wear' : trying ? `tap again to buy for ${i.price} pearls` : `${i.price} pearls, tap to try on`}"><img alt="" src="${picture({ species: p.species, color: p.color, look: p.look, equipped: { [i.slot]: i.id } }, i.slot)}"><b>${esc(i.name)}</b><small>${on ? 'Wearing' : own ? 'Yours' : trying ? (i.price > p.pearls ? `${i.price - p.pearls} more pearls` : `Buy for ${i.price}`) : `${I.pearl}${i.price}`}</small></button>`
       }).join('')}</div>`).join('')}</div>`
   },
   island() {
     const at = game.at(), isle = { id: 'isle', stars: 0, name: 'Our island', text: 'Back to the garden' }
-    return head('Island', `<span class="chip">${I.star}<b>${S.stars}</b></span>`) + `<div class="body"><h3>Places</h3><ul class="zones">${[isle, ...PLACES].map(p => {
+    return head('Island', `<span class="chip">${I.star}<b>${S.stars}</b></span>`) + `<div class="body">${more.shortcuts()}<h3>Places</h3><ul class="zones">${[isle, ...PLACES].map(p => {
       const on = S.stars >= p.stars, now = at === p.id || (p.id === 'squ' && at === 'quiet') || (p.id === 'newhouse' && !!roomOf(at))
       return `<li class="${on ? 'on' : ''}"><span class="badge">${on ? I.boat : I.lock}</span><div><b>${p.name}</b><span>${on ? p.text : `${stars(p.stars - S.stars)} to go`}</span></div>${now ? '<small>You are here</small>' : on ? `<button class="btn soft small" data-do="go" data-place="${p.id}" aria-label="Go to ${p.name}">Go</button>` : ''}</li>`
     }).join('')}</ul><a class="btn soft away" href="/">Back to the calendar</a><h3>In the garden</h3><p class="lead">Finish shared quests to earn stars and grow the island.</p><ul class="zones">${ZONES.map(z => {
@@ -401,6 +404,10 @@ const DO = {
   async hug() { if (await act('mail', { kind: 'hug' })) { play('hug'); game.hearts(); game.mate.hearts(); tell({ type: 'hug' }); toast(`Hug sent to ${mateName()}.`) } },
   mute(_, b) { toggleMute(); play('tap'); b.textContent = `Sound: ${isMuted() ? 'off' : 'on'}` },
 }
+const KEEP = ['planNew', 'surprise', 'arcade'] // half-written things are never redrawn under someone's fingers
+const more = makeExtras({ esc, I, head, radios, act, toast, news, open, draw, play, hold, tell, busyWith, still, row, go, hud, localDay, mateName, mateId, heldFoot, send: call, state: () => S, game: () => game, sheet: () => sheet, busy: v => v === undefined ? busy : busy = v,
+  async quiet(action, data) { if (busy) return; busy = true; version++; try { take(await call(action, data)) } catch { /* next time */ } finally { busy = false } } })
+Object.assign(SHEETS, more.SHEETS); Object.assign(DO, more.DO)
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !S) return
   const d = b.dataset
@@ -412,7 +419,7 @@ document.addEventListener('click', e => {
   else if (d.who) { who = d.who; draft = flat(who === 'me' ? mine() : S.family[who]); play('tap'); $('#sheet').dataset.name = ''; draw() }
 })
 document.addEventListener('input', e => {
-  const f = e.target.form
+  const f = e.target.form; if (e.target.dataset.fil) more.colour(e.target.dataset.fil)
   if (f?.id === 'decorate') { Object.assign(draft, Object.fromEntries(new FormData(f))); game.home(draft) }
   if (f?.id === 'profile') { Object.assign(draft, Object.fromEntries(new FormData(f))); f.dataset.species = draft.species || 'cat'
     who === 'me' ? game.preview({ ...coatOf(draft), equipped: mine().equipped }) : game.previewOf(who, { ...coatOf(draft), equipped: { hat: draft.hat, body: draft.body, back: draft.back } }) }
@@ -421,6 +428,7 @@ document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target; if (!S) return begin()
   const d = Object.fromEntries(new FormData(f))
   document.activeElement?.blur()
+  if (more.SUBMIT[f.id]) return more.SUBMIT[f.id](d, f)
   if (f.id === 'quest') {
     if (!d.title.trim()) return toast('Write what needs doing first.')
     const was = editing, list = was ? draft.list : d.list
@@ -461,6 +469,7 @@ async function begin() {
     sip, // nothing asks for anything while they sit together
     move: m => tell({ type: 'go', ...m }),
     async use(kind, u) {
+      if (more.use(kind, u)) return
       if (kind === 'house') go('home')
       if (kind === 'wardrobe') open('outfits')
       if (kind === 'paint') { draft = homeOf(S.home); open('home') }
@@ -487,24 +496,24 @@ async function begin() {
       if (kind === 'umbrellas') { const put = game.holding() === 'umbrella'; play('pop'); hold(put ? null : 'umbrella') }
       if (kind === 'phone') { play('ring'); open('mail') }
       if (kind === 'dates') toast('Sweet dates, straight from the palm.')
-      if (kind === 'board') open('quests')
       if (kind === 'mailbox') open('mail')
       if (kind === 'mate') DO.hug()
       if (kind === 'kid') { play('kid'); game.say((S.family.kid.calls || {})[S.me] || 'Hehe!') }
       if (kind === 'cat') { play('purr'); game.catHearts(); if (S.gift && await act('gift')) { play('buy'); game.catHearts(true); game.floatText('+5 pearls'); toast(`${S.family.cat.name} brought you a little gift.`) } }
       if (kind === 'sit') { play(u.key === 'bath' || u.key === 'shower' ? 'splash' : u.key.startsWith('ride:') ? 'neigh' : 'calm'); here() }
       if (kind === 'locked') { const z = ZONES.find(q => q.id === u.zone); toast(`Something is hidden in the mist. ${stars(z.stars - S.stars)} to go.`) }
-      if (kind === 'shell' && !S.shells.includes(u.n) && await act('shell', { n: u.n })) { play('pop'); game.floatText('+2 pearls'); game.burst(u.x, .4, u.z, ['#ffffff', '#ffd9e6'], 12) }
+      const had = Object.keys(S.extras.album)
+      if (kind === 'shell' && !S.shells.includes(u.n) && await act('shell', { n: u.n })) { play('pop'); game.floatText('+2 pearls'); const got = Object.keys(S.extras.album).filter(k => SHELLS[k] && !had.includes(k))[0]; if (got) toast(`${SHELLS[got][0]}, for the album.`); game.burst(u.x, .4, u.z, ['#ffffff', '#ffd9e6'], 12) }
     },
   }, S.me === 'a')
-  if (location.hostname === 'localhost') window.island = game // for trying things out on this computer
-  $('#gate').hidden = true; document.body.classList.add('ready'); take(first, false)
+  if (location.hostname === 'localhost') window.island = Object.assign(game, { more }) // for trying things out on this computer
+  $('#gate').hidden = true; document.body.classList.add('ready'); take(first, false); more.load()
   if (!mine().name) { who = 'me'; draft = { ...flat(mine()), name: mine().realName }; open('setup'); game.preview({ ...coatOf(draft), equipped: {} }) }
   else welcomeBack()
   listen(S.channel, m => {
     if (m.who === S.me) { if (m.type === 'changed') refresh(); return }
     if (m.type === 'bye') { lastSeen = 0; return game.mate.online(false) }
-    lastSeen = Date.now(); game.mate.online(true)
+    lastSeen = Date.now(); game.mate.online(true); more.heard(m)
     if (m.type === 'changed') refresh()
     if (m.type === 'hello' || m.type === 'here') game.mate.at(m)
     if (m.type === 'hello') here('here')
@@ -520,8 +529,8 @@ async function begin() {
   })
   setTimeout(() => here('hello'), 1500)
   setInterval(() => { if (!document.hidden) here('here'); if (Date.now() - lastSeen > 50000) game.mate.online(false) }, 20000)
-  setInterval(() => { if (!document.hidden) refresh() }, 60000)
-  document.addEventListener('visibilitychange', () => { if (document.hidden) tell({ type: 'bye' }); else { refresh().then(welcomeBack); here('hello') } })
+  setInterval(() => { if (!document.hidden) refresh() }, 60000); setInterval(() => { if (!document.hidden) more.load() }, 300000)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) tell({ type: 'bye' }); else { refresh().then(welcomeBack); more.load(); here('hello') } })
   addEventListener('pagehide', () => tell({ type: 'bye' }))
 }
 begin()

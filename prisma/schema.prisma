@@ -470,6 +470,8 @@ model IslandState {
   farm       Json      @default("{}")
   // The little one's playground: { toys }.
   play       Json      @default("{}")
+  // Album, prints, books, frames, the pit, eidiya, surprises. See src/lib/island-more.ts.
+  extras     Json      @default("{}")
 }
 
 model IslandPlayer {
@@ -485,6 +487,8 @@ model IslandPlayer {
   shellsDay  String?   // "YYYY-MM-DD" in Muscat
   shells     Int[]     @default([])
   giftDay    String?   // the last day the cat brought them something
+  // Little habits: { chosen, plants }. Private: the partner is only sent plant heights.
+  habits     Json      @default("{}")
   mailSeen   DateTime  @default(now())
   parcelSeen DateTime  @default(now())
 

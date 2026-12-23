@@ -5,11 +5,12 @@ import { makeFamily } from './family.js'
 import { installPlaces } from './places.js'
 import { G } from './kit.js'
 import { play } from './sound.js'
+import { GRILL, FEAST } from './catalog.js'
 
 // Extras seen from the front; the rest are worn on the back
-export const HELD = ['satchel', 'balloon', 'latte', 'book', 'umbrella', 'v60', 'matcha', 'karak', 'raincloud', 'moonstring', 'cakeslice', 'dallah', 'camera', 'toy', 'pancakes', 'omelette', 'strawcake', 'basque']
+export const HELD = ['satchel', 'balloon', 'latte', 'book', 'umbrella', 'v60', 'matcha', 'karak', 'raincloud', 'moonstring', 'cakeslice', 'dallah', 'camera', 'toy', 'pancakes', 'omelette', 'strawcake', 'basque', 'gamepad', ...Object.keys(GRILL), ...Object.keys(FEAST)]
 /** Things that can be sipped or eaten. */
-const TASTY = ['latte', 'v60', 'matcha', 'karak', 'pancakes', 'omelette', 'strawcake', 'basque', 'cakeslice', 'dallah'], SIP = 2
+const TASTY = ['latte', 'v60', 'matcha', 'karak', 'pancakes', 'omelette', 'strawcake', 'basque', 'cakeslice', 'dallah', ...Object.keys(GRILL), ...Object.keys(FEAST)], SIP = 2
 
 export function makeGame(canvas, on, first) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -223,6 +224,11 @@ export function makeGame(canvas, on, first) {
     world, burst, floatText, PARTY, toScreen,
     me: () => ({ x: me.x, z: me.z, p: world.at, sit: me.sit, n: side < 0 ? 0 : 1, hold: me.hold }),
     goNook: nook, sip: () => sip(me), canSip: () => tasty(me), sitAt, nook(key) { if (family.kid.task === key && world.nooks[key]?.toy) world.push(world.nooks[key].toy); family.send(key) }, playing: key => family.kid.task === key && family.kid.up && family.kid.here, y: () => me.y,
+    /** Walk over to a thing in this place, then do something facing it. */
+    reach(kind, then) {
+      const u = world.hits.map(h => h.userData).find(u => u.kind === kind && (u.place || 'isle') === world.at); if (!u?.to) return then()
+      const f = () => then(Math.atan2(u.x - me.x, u.z - me.z)); Math.hypot(me.x - u.to[0], me.z - u.to[1]) < .5 && !me.sit ? f() : goTo(...u.to, f)
+    },
     /** Be busy with something for a moment, then carry on. */
     doing(mode, left, then, item, face) { me.doing = { mode, left, then, item, face }; dressUp(me) },
     animal(kind, id, what) { const a = world.farm?.find(id); if (!a) return; if (kind === 'feed') world.farm.feed(id); else world.farm.gladden(id); if (world.at === 'farm') burst(a.x, a.y + a.body.top + .15, a.z, what === 'love' ? ['#f76b94', '#ffa9c4'] : ['#ffd05c', '#fff3c9'], 7, { heart: what === 'love' }) },
@@ -231,7 +237,7 @@ export function makeGame(canvas, on, first) {
       family.set(s.family || {}, s.gift)
       me.look = a; dressUp(me); me.tag.textContent = a.name || ''; me.ready = !!a.name
       mate.ready = !!b.name; if (b.name) { mate.look = b; dressUp(mate); mate.name = b.name; tagText() }
-      world.setHome(s.home, s.farm?.made || []); world.setFarm(s.farm); world.setPlay(s.play); world.setReno(s.renovation || {}, s.bricks || 0); got = s.shells; world.shells.forEach(h => { h.g.visible = !got.includes(h.n) }); world.flag.visible = s.unread > 0
+      world.setHome(s.home, s.farm?.made || []); world.setFarm(s.farm); world.setPlay(s.play); if (s.extras) { world.setExtras(s.extras); const [x, y] = [s.habits.mine.map(h => h.stage), s.habits.theirs]; world.setHabits(s.me === 'a' ? { a: x, b: y } : { a: y, b: x }) } world.setReno(s.renovation || {}, s.bricks || 0); got = s.shells; world.shells.forEach(h => { h.g.visible = !got.includes(h.n) }); world.flag.visible = s.unread > 0
       return world.setStars(s.stars, animate)
     },
     preview(look) { me.char.dress(look) },
@@ -316,7 +322,7 @@ export function picture(look, slot) {
   if (!saved.has(key)) {
     char.dress(look); char.phase = 0; char.update(1, 'idle'); const held = HELD.includes(look.equipped.back)
     char.root.rotation.y = held ? -.4 : slot === 'back' ? 2.5 : .32
-    const [y, d] = ['balloon', 'umbrella', 'moonstring', 'raincloud'].includes(look.equipped.back) ? [1.4, 6] : ['namihat', 'guardhat', 'palmhat', 'moonhalo'].includes(look.equipped.hat) ? [1.45, 4.7] : ['latte', 'book', 'v60', 'matcha', 'karak', 'cakeslice', 'dallah', 'camera', 'pancakes', 'omelette', 'strawcake', 'basque'].includes(look.equipped.back) ? [.75, 4] : slot === 'hat' ? (look.species === 'bunny' ? [1.42, 4.3] : [1.22, 3.9]) : slot === 'body' ? [.85, 4.6] : [1.1, 5.3]
+    const [y, d] = ['balloon', 'umbrella', 'moonstring', 'raincloud'].includes(look.equipped.back) ? [1.4, 6] : ['namihat', 'guardhat', 'palmhat', 'moonhalo'].includes(look.equipped.hat) ? [1.45, 4.7] : ['latte', 'book', 'v60', 'matcha', 'karak', 'cakeslice', 'dallah', 'camera', 'pancakes', 'omelette', 'strawcake', 'basque', ...Object.keys(GRILL), ...Object.keys(FEAST)].includes(look.equipped.back) ? [.75, 4] : slot === 'hat' ? (look.species === 'bunny' ? [1.42, 4.3] : [1.22, 3.9]) : slot === 'body' ? [.85, 4.6] : [1.1, 5.3]
     cam.position.set(0, y + .35, d); cam.lookAt(0, y, 0); r.render(scene, cam); saved.set(key, r.domElement.toDataURL())
   }
   return saved.get(key)

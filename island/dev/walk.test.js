@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 globalThis.location = { search: '?month=1' }
+globalThis.document ||= { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => {} }) }) } // the hobby room's screen is painted
 const { makeWorld } = await import('../src/world.js')
 console.time("world"); const W = makeWorld(new THREE.Scene()); W.setStars(99); console.timeEnd("world")
 const spots = { start: [.85, .6], shell: [20.5, 9.2], windmill: [-21, .5], lighthouse: [8, -18], beach: [0, 11.5], shellBridge: [14.3, 4.5], pondSide: [-9.2, 3.5], behindHouse: [2.5, -8.4] }
@@ -15,7 +16,7 @@ test('the seats and favourite places can be reached', async () => {
 })
 
 const { installPlaces } = await import('../src/places.js')
-const stage = new THREE.Scene(), V = makeWorld(stage); V.setStars(99); V.addSpot('memory', -99, -99, .1); installPlaces(stage, V); const { TOYS } = await import('../src/catalog.js'); V.setPlay({ toys: Object.keys(TOYS) })
+const stage = new THREE.Scene(), V = makeWorld(stage); V.setStars(99); V.addSpot('memory', -99, -99, .1); installPlaces(stage, V); const { TOYS } = await import('../src/catalog.js'); V.setPlay({ toys: Object.keys(TOYS) }); V.celebrate({ id: 'national', start: '2026-11-20' }, null)
 const stroll = (from, to) => { const w = { x: from[0], z: from[1], path: V.route(from, to) }; for (let i = 0; i < 2400 && V.advance(w, 1 / 60) !== 'arrived'; i++); return Math.hypot(w.x - to[0], w.z - to[1]) }
 for (const id of ['isle', ...V.placeIds]) test(`everything can be reached: ${id}`, () => {
   const start = V.go(id), bad = []

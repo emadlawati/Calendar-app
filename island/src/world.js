@@ -84,7 +84,7 @@ function bridge(parent, b) {
 
 export function makeWorld(stage) {
   const scene = group(stage) // everything on the island itself; hidden while somewhere else
-  const W = { isle: scene, solids: [], hits: [], anim: [], open: new Set(), night: 0, shells: [], seats: {}, nooks: {} }
+  const W = { stage, isle: scene, solids: [], hits: [], anim: [], open: new Set(), night: 0, shells: [], seats: {}, nooks: {} }
   const rand = rng(77)
   const hit = (kind, x, y, z, r, data = {}) => {
     const m = new THREE.Mesh(G.ball(), new THREE.MeshBasicMaterial())
@@ -438,7 +438,7 @@ export function makeWorld(stage) {
   }
   const hq = query.get('hour'), tmp = new THREE.Color()
   const light = () => {
-    const d = new Date(), h = hq ? +hq : d.getHours() + d.getMinutes() / 60
+    const d = new Date(), h = W.mood === 'sunset' ? 17.6 : hq ? +hq : d.getHours() + d.getMinutes() / 60
     const [a, b, k] = h < 5 ? ['night', 'night', 0] : h < 6.5 ? ['night', 'dusk', (h - 5) / 1.5] : h < 8 ? ['dusk', 'day', (h - 6.5) / 1.5] : h < 16 ? ['day', 'day', 0] : h < 17.75 ? ['day', 'dusk', (h - 16) / 1.75] : h < 19.5 ? ['dusk', 'night', (h - 17.75) / 1.75] : ['night', 'night', 0]
     const A = K[a], B = K[b], col = (o, i) => o.set(A[i]).lerp(tmp.set(B[i]), k), num = i => A[i] + (B[i] - A[i]) * k
     col(skyU.top.value, 0); col(skyU.low.value, 1); col(seaU.deep.value, 2); col(seaU.shallow.value, 3); col(seaU.foam.value, 4)

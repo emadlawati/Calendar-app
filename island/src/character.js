@@ -246,3 +246,6 @@ export function makeCharacter() {
   }
   return p
 }
+
+/** What a hand would hold, without the hand: for menus and the album. */
+export const heldModel = id => { const g = new THREE.Group(), p = { body: group(g), arms: [group(g), group(g)], legs: [group(g), group(g)], sway: [] }; WEAR[id](g, p); return g }
