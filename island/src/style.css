@@ -145,4 +145,14 @@ legend { padding: 14px 2px 5px }
 #gate h1 { font-size: 40px; font-weight: 800; line-height: 1.1 }
 #gate input { margin: 0 }
 .wait { font-size: 21px; font-weight: 700 }
+.wrap .pick { display: flex; flex-wrap: wrap }
+.wrap .pick span { padding: 4px 14px }
+.dots { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, 48px) }
+#profile:not([data-species=cat]) .cats { display: none }
+.lead.small { margin-top: 12px; font-size: 14px }
+.pair { display: flex; gap: 6px }
+.pair .btn { flex: 1 }
+#next[hidden], .calm #next { display: none }
+.tag.kin { font-size: 13px; padding: 1px 10px; opacity: 0; transition: opacity .3s }
+.say { position: absolute; left: 0; top: 0; padding: 5px 15px; border-radius: 18px 18px 18px 5px; background: #fff; color: var(--rose-deep); font-weight: 800; font-size: 18px; box-shadow: var(--shadow); opacity: 0; transition: opacity .2s; white-space: nowrap }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; animation-duration: 1s !important } }

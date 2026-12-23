@@ -458,6 +458,8 @@ model IslandState {
   openedAt   DateTime  @default(now())
   // Null while it is a surprise: the wife gets a plain 404 until it is set.
   revealedAt DateTime?
+  // Who else lives there: { kid, cat, memory }. Each is optional.
+  family     Json      @default("{}")
 }
 
 model IslandPlayer {
@@ -467,10 +469,12 @@ model IslandPlayer {
   name       String?   // null until they have made their character
   species    String    @default("cat")
   color      String    @default("cream")
+  look       Json      @default("{}") // { pattern, eyes, ears }
   pearls     Int       @default(30)
   equipped   Json      @default("{}")
   shellsDay  String?   // "YYYY-MM-DD" in Muscat
   shells     Int[]     @default([])
+  giftDay    String?   // the last day the cat brought them something
   mailSeen   DateTime  @default(now())
   parcelSeen DateTime  @default(now())
 

@@ -109,6 +109,23 @@ try {
   check("a nonsense action is refused", (await isle(A.him, "stars", { n: 99 })).status === 400);
   await isle(A.him, "mail", { kind: "note", body: "Welcome" });
 
+  section("The family");
+  const coat = { color: "night", pattern: "tuxedo", eyes: "amber", ears: "folded" };
+  check("no gift without a cat", (await isle(A.him)).body.gift === false && (await isle(A.him, "gift")).status === 400);
+  check("cannot dress someone who is not there", (await isle(A.him, "family", { who: "kid", ...coat })).status === 400);
+  await p.islandState.update({ where: { coupleId: A.id }, data: { family: { kid: { name: "Kid", born: "2025-05-02" }, cat: { name: "Cat" } } } });
+  await Promise.all([isle(A.him, "family", { who: "cat", ...coat }), isle(A.him, "family", { who: "kid", ...coat, hat: "scarf", body: "scarf", back: "bee" })]);
+  s = (await isle(A.him)).body;
+  check("both changes made at once are kept", s.family.cat.color === "night" && s.family.kid.look?.ears === "folded", s.family);
+  check("names and birthdays survive a change of coat", s.family.kid.name === "Kid" && s.family.kid.born === "2025-05-02");
+  check("she borrows what they own, in its own place, and nothing else", JSON.stringify(s.family.kid.equipped) === '{"body":"scarf"}', s.family.kid.equipped);
+  check("a made-up pattern is refused", (await isle(A.him, "family", { who: "cat", ...coat, pattern: "zebra" })).status === 400);
+  check("a player keeps their markings", (await isle(A.him, "profile", { name: "Imad", species: "cat", ...coat })).body.players.a.look.pattern === "tuxedo");
+  const before = s.players.a.pearls;
+  await Promise.all([isle(A.him, "gift"), isle(A.him, "gift"), isle(A.him, "gift")]);
+  s = (await isle(A.him)).body;
+  check("the cat's gift comes once a day", s.players.a.pearls === before + 5 && s.gift === false, [before, s.players.a.pearls]);
+
   section("The reveal");
   await p.islandState.update({ where: { coupleId: A.id }, data: { revealedAt: new Date() } });
   s = (await isle(A.her)).body;

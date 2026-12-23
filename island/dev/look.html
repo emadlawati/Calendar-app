@@ -1,0 +1,13 @@
+<!doctype html><meta charset=utf-8><body style="margin:0;background:#bfe6d0"><canvas id=c></canvas><script type=module>
+import * as THREE from 'three'
+import { makeCharacter, makePet } from '../src/character.js'
+const q=new URLSearchParams(location.search),W=1400,H=900,r=new THREE.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);r.setClearColor('#cfeadb')
+const s=new THREE.Scene(),cam=new THREE.PerspectiveCamera(24,W/H,.1,99);const sun=new THREE.DirectionalLight('#fff4e0',2.1);sun.position.set(3,5,5);s.add(new THREE.HemisphereLight('#fff','#ffe0ea',1.7),sun)
+const wear=(slot,...a)=>a.map(i=>({equipped:{[slot]:i}}))
+const sets={coats:['plain','tabby','tuxedo','calico','points'].flatMap((p,i)=>[{color:['ginger','smoke','night','cream','cream'][i],look:{pattern:p,eyes:['dark','green','amber','dark','blue'][i],ears:i%2?'folded':'up'}}]).concat([{color:'night',look:{ears:'folded'}},{color:'night',look:{pattern:'tabby',eyes:'green'}},{color:'cocoa',look:{pattern:'tabby'}},{color:'ginger',look:{pattern:'tuxedo',ears:'folded'}},{color:'sky',look:{pattern:'points'}}]),
+hats:wear('hat','kumma','massar','lihaf','hijab','gradcap','headset').concat([{equipped:{hat:'kumma',body:'dishdasha'}},{equipped:{hat:'massar',body:'dishdasha'},color:'cocoa'},{equipped:{hat:'lihaf',body:'omani'}},{equipped:{hat:'hijab',body:'abaya'},color:'ginger'}]),
+clothes:wear('body','dishdasha','omani','abaya','trench','gradgown','gym','apron').concat(wear('back','latte','book','umbrella'))}
+const pets=q.get('set')==='pets',list=pets?[['walk',{color:'ginger',look:{pattern:'tabby',eyes:'green'},collar:'#ee5d7c'}],['sit',{color:'ginger',look:{pattern:'tabby',eyes:'green'},collar:'#ee5d7c'}],['loaf',{color:'night',look:{eyes:'amber',ears:'folded'}}],['sleep',{color:'cream',look:{pattern:'calico'}}],['sit',{color:'night',look:{pattern:'tuxedo',ears:'folded'}}],['sit',{color:'cream',look:{pattern:'points',eyes:'blue'}}],['walk',{color:'smoke'}],['loaf',{color:'night',look:{ears:'folded'}}],['stand',{color:'cream',look:{pattern:'calico'}}],['sit',{color:'cocoa'}]]:sets[q.get('set')||'coats'].map(l=>['idle',l])
+const yaw=+(q.get('yaw')||.35);list.forEach(([m,l],i)=>{const a=pets?makePet():makeCharacter();a.dress(l);a.phase=0;for(let k=0;k<200;k++)a.update(1+k/60,m,1/60);a.root.position.set((i%5-2)*(pets?1.15:1.4),i<5?(pets?1.2:2.1):0,0);a.root.rotation.y=yaw;s.add(a.root)})
+cam.position.set(0,pets?1.6:2.3,pets?9.5:11.5);cam.lookAt(0,pets?1:1.75,0);r.render(s,cam);document.title='done'
+</script>

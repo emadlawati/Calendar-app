@@ -1,62 +1,38 @@
 import type { Metadata, Viewport } from "next";
-import {
-  Cormorant_Garamond, Karla,
-  Bricolage_Grotesque, DM_Mono,
-  Marcellus, Space_Grotesk,
-} from "next/font/google";
+/**
+ * The three themes' typefaces, shipped with the app.
+ *
+ * They came from next/font/google, which downloads them while building. Google
+ * now sometimes answers with addresses this Next cannot parse, and the whole
+ * build fails at random. A browser still only downloads the faces and the
+ * character ranges a page actually uses. The names are set in globals.css.
+ */
+import "@fontsource/cormorant-garamond/400.css";
+import "@fontsource/cormorant-garamond/400-italic.css";
+import "@fontsource/cormorant-garamond/500.css";
+import "@fontsource/cormorant-garamond/500-italic.css";
+import "@fontsource/cormorant-garamond/600.css";
+import "@fontsource/cormorant-garamond/600-italic.css";
+import "@fontsource/cormorant-garamond/700.css";
+import "@fontsource/cormorant-garamond/700-italic.css";
+import "@fontsource/karla/400.css";
+import "@fontsource/karla/500.css";
+import "@fontsource/karla/600.css";
+import "@fontsource/karla/700.css";
+import "@fontsource/bricolage-grotesque/400.css";
+import "@fontsource/bricolage-grotesque/600.css";
+import "@fontsource/bricolage-grotesque/700.css";
+import "@fontsource/dm-mono/400.css";
+import "@fontsource/dm-mono/500.css";
+import "@fontsource/marcellus/400.css";
+import "@fontsource/space-grotesk/400.css";
+import "@fontsource/space-grotesk/500.css";
+import "@fontsource/space-grotesk/600.css";
+import "@fontsource/space-grotesk/700.css";
 import "./globals.css";
 import { SessionProvider } from "@/components/SessionProvider";
 import ThemeProvider from "@/components/ThemeProvider";
 import LedgerDueProvider from "@/components/LedgerDueProvider";
-
-// Display / content nouns — titles, entries, quotes.
-const cormorant = Cormorant_Garamond({
-  weight: ["400", "500", "600", "700"],
-  style: ["normal", "italic"],
-  subsets: ["latin"],
-  variable: "--font-display",
-});
-
-// UI, labels, numbers.
-const karla = Karla({
-  weight: ["400", "500", "600", "700"],
-  subsets: ["latin"],
-  variable: "--font-ui",
-});
-
-/**
- * The other two themes' faces.
- *
- * All six are declared here, but a browser only downloads the faces the page
- * actually renders text in — and only one theme's pair is ever referenced at
- * a time, because --font-display and --font-ui are re-pointed per theme in
- * globals.css. So the cost is one pair, not three.
- */
-
-// Coffee & Matcha — sign-painted, friendly. No italic exists in this family.
-const bricolage = Bricolage_Grotesque({
-  weight: ["400", "600", "700"],
-  subsets: ["latin"],
-  variable: "--font-coffee-display",
-});
-// Every small line in that theme is monospaced, like a receipt.
-const dmMono = DM_Mono({
-  weight: ["400", "500"],
-  subsets: ["latin"],
-  variable: "--font-coffee-ui",
-});
-
-// Observatory — engraved, one weight only.
-const marcellus = Marcellus({
-  weight: ["400"],
-  subsets: ["latin"],
-  variable: "--font-sky-display",
-});
-const spaceGrotesk = Space_Grotesk({
-  weight: ["400", "500", "600", "700"],
-  subsets: ["latin"],
-  variable: "--font-sky-ui",
-});
 
 export const metadata: Metadata = {
   title: "Our Calendar",
@@ -84,11 +60,6 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={[
-        cormorant.variable, karla.variable,
-        bricolage.variable, dmMono.variable,
-        marcellus.variable, spaceGrotesk.variable,
-      ].join(" ")}
     >
       <head>
         <link rel="manifest" href="/manifest.json" />

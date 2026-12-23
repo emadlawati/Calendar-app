@@ -5,6 +5,7 @@ CREATE TABLE "IslandState" (
     "stars" INTEGER NOT NULL DEFAULT 0,
     "openedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "revealedAt" TIMESTAMP(3),
+    "family" JSONB NOT NULL DEFAULT '{}',
 
     CONSTRAINT "IslandState_pkey" PRIMARY KEY ("coupleId")
 );
@@ -16,10 +17,12 @@ CREATE TABLE "IslandPlayer" (
     "name" TEXT,
     "species" TEXT NOT NULL DEFAULT 'cat',
     "color" TEXT NOT NULL DEFAULT 'cream',
+    "look" JSONB NOT NULL DEFAULT '{}',
     "pearls" INTEGER NOT NULL DEFAULT 30,
     "equipped" JSONB NOT NULL DEFAULT '{}',
     "shellsDay" TEXT,
     "shells" INTEGER[] DEFAULT ARRAY[]::INTEGER[],
+    "giftDay" TEXT,
     "mailSeen" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "parcelSeen" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 

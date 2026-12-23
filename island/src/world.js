@@ -91,6 +91,9 @@ export function makeWorld(scene) {
   }
   const solid = (x, z, r, zone) => W.solids.push({ x, z, r, zone })
 
+  // A place that appears once and is always open
+  W.addSpot = (kind, x, z, r) => { W.open.add(kind); solid(x, z, r, kind); hit(kind, x, .5, z, r * 1.5, { zone: kind }) }
+
   // Sky
   const skyU = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, stars: { value: 0 } }
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(95, 24, 16), new THREE.ShaderMaterial({

@@ -1,9 +1,9 @@
 import '@fontsource-variable/baloo-bhaijaan-2/wght.css'
 import './style.css'
 import { call, listen, send, localDay } from './net.js'
-import { makeGame, picture } from './game.js'
+import { makeGame, picture, HELD } from './game.js'
 import { ZONES } from './world.js'
-import { COLORS, SPECIES } from './character.js'
+import { COLORS, SPECIES, LOOKS } from './character.js'
 import { play, isMuted, toggleMute } from './sound.js'
 
 const $ = s => document.querySelector(s)
@@ -18,9 +18,13 @@ const I = {
   lock: svg('<rect x="5" y="11" width="14" height="9" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
 }
 
-let S, game, sheet = null, tab = 'mine', slot = 'hat', skip = 0, editing = null, draft = null, sure = null, lastSeen = 0, busy = false, version = 0
+let resting = false // the quest card was put away until the next visit
+let S, game, sheet = null, tab = 'mine', slot = 'hat', skip = 0, editing = null, draft = null, sure = null, who = 'me', lastSeen = 0, busy = false, version = 0
 const mateId = () => S.me === 'a' ? 'b' : 'a', mine = () => S.players[S.me], mate = () => S.players[mateId()]
 const mateName = () => mate().name || mate().realName || 'Partner'
+const FUR = { cream: 'Cream', ginger: 'Ginger', smoke: 'Grey', night: 'Black', cocoa: 'Brown', pink: 'Pink', sky: 'Sky blue', lilac: 'Lilac', mint: 'Mint' }
+const flat = p => ({ name: p.name, species: p.species || 'cat', color: p.color || 'cream', ...p.look, ...p.equipped })
+const coatOf = d => ({ species: d.species || 'cat', color: d.color, look: { pattern: d.pattern, eyes: d.eyes, ears: d.ears } })
 const listId = t => t === 'mine' ? S.me : t === 'mate' ? mateId() : 'shared'
 const tell = m => send({ ...m, who: S.me })
 
@@ -60,13 +64,14 @@ function level() {
 }
 function hud() {
   const l = level(), q = nextUp(), t = q[skip % (q.length || 1)]
-  $('#stars').innerHTML = `${I.star}<b>${S.stars}</b><span><small>${l.next ? `${l.left} to ${l.next.name}` : 'Island complete'}</small><i class="bar"><i style="width:${l.part * 100}%"></i></i></span>`
+  $('#stars').innerHTML = `${I.star}<b>${S.stars}</b><span><small>${l.next ? l.next.name : 'Island complete'}</small><i class="bar"><i style="width:${l.part * 100}%"></i></i></span>`
   $('#pearls').innerHTML = `${I.pearl}<b>${mine().pearls}</b>`; $('#pearls').setAttribute('aria-label', `${mine().pearls} pearls. Open outfits`)
-  const from = t && (t.list === 'shared' ? 'Shared quest' : t.created_by !== S.me ? `Quest from ${esc(mateName())}` : 'Your next quest')
+  const from = t && (t.list === 'shared' ? 'Shared quest' : t.created_by !== S.me ? `Quest from ${esc(mateName())}` : 'Whenever you like')
   $('#next').innerHTML = t ? `<div class="what"><small>${from}</small><p dir="auto">${esc(t.title)}</p></div>
-      <div class="do"><button class="btn main" data-do="complete" data-id="${t.id}">${I.check}I did it!</button>${q.length > 1 ? '<button class="btn soft small" data-do="skip">Show another</button>' : ''}</div>`
-    : `<div class="what"><small>All clear</small><p>Nothing waiting right now.</p></div><div class="do"><button class="btn main" data-do="add">${I.plus}Add a quest</button></div>`
-  $('#nav').innerHTML = [['quests', I.list, 'Quests', q.length], ['outfits', I.shirt, 'Outfits', 0], ['island', I.map, 'Island', 0], ['mail', I.mail, 'Mail', S.unread]]
+      <div class="do"><button class="btn main" data-do="complete" data-id="${t.id}">${I.check}I did it!</button><div class="pair">${q.length > 1 ? '<button class="btn soft small" data-do="skip">Another</button>' : ''}<button class="btn soft small" data-do="rest">Not now</button></div></div>`
+    : `<div class="what"><small>A quiet moment</small><p>Nothing to do. Enjoy the island.</p></div><div class="do"><button class="btn soft" data-do="add">${I.plus}Add a quest</button></div>`
+  $('#next').hidden = resting && !!t
+  $('#nav').innerHTML = [['quests', I.list, 'Quests', 0], ['outfits', I.shirt, 'Outfits', 0], ['island', I.map, 'Island', 0], ['mail', I.mail, 'Mail', S.unread]]
     .map(([k, i, name, c]) => `<button data-open="${k}" aria-label="${name}${c ? `, ${c} waiting` : ''}">${i}<span>${name}</span>${c ? `<em>${c > 99 ? '99+' : c}</em>` : ''}</button>`).join('')
 }
 let toastTimer, newsTimer
@@ -83,7 +88,7 @@ function open(name) {
   if (sheet === 'setup' && !mine().name) return
   const had = sheet; sheet = name; sure = null
   if (name !== 'form') editing = null
-  if (had === 'outfits' || had === 'setup') game.preview(mine())
+  if (had === 'outfits' || had === 'setup') { game.preview(mine()); for (const k of ['kid', 'cat']) if (S.family[k]) game.previewOf(k, S.family[k]) }
   document.body.classList.toggle('sheeted', !!name); draw()
   if (name === 'mail' && S.unread) call('seen').then(n => { S = n; game.setState(S); hud() }).catch(() => {})
 }
@@ -113,7 +118,7 @@ const SHEETS = {
     const id = listId(tab), all = order(id), done = S.tasks.filter(t => t.done_at && t.list === id).sort((a, b) => a.done_at < b.done_at ? 1 : -1)
     const part = (name, l) => l.length ? `<h3>${name}</h3><ul class="quests">${l.map(row).join('')}</ul>` : ''
     const empty = { mine: 'Nothing on your list. Finishing your own quests earns pearls for outfits.', mate: `Nothing on this list. Add one for ${esc(mateName())} and it lands in their ledger.`, shared: 'No shared quests yet. Either of you can finish these, and each one earns stars that grow the island.' }[tab]
-    return head('Quests', `<button class="btn main small" data-do="add">${I.plus}Add</button>`) + `<div class="tabs" role="tablist">${[['mine', 'Mine'], ['mate', mateName()], ['shared', 'Shared']].map(([k, n]) => `<button role="tab" aria-selected="${tab === k}" data-tab="${k}"><span dir="auto">${esc(n)}</span><em>${order(listId(k)).filter(isNow).length || ''}</em></button>`).join('')}</div>
+    return head('Quests', `<button class="btn main small" data-do="add">${I.plus}Add</button>`) + `<div class="tabs" role="tablist">${[['mine', 'Mine'], ['mate', mateName()], ['shared', 'Shared']].map(([k, n]) => `<button role="tab" aria-selected="${tab === k}" data-tab="${k}"><span dir="auto">${esc(n)}</span></button>`).join('')}</div>
       <div class="body">${all.length ? '' : `<p class="empty">${empty}</p>`}${part('Now', all.filter(isNow))}${part('Coming up', all.filter(t => !isNow(t)))}${part('Done this week', done)}</div>`
   },
   form() {
@@ -134,7 +139,7 @@ const SHEETS = {
     return head('Outfits', `<span class="chip">${I.pearl}<b>${p.pearls}</b></span>`) + `<div class="tabs" role="tablist">${[['hat', 'Hats'], ['body', 'Clothes'], ['back', 'Extras']].map(([k, n]) => `<button role="tab" aria-selected="${slot === k}" data-slot="${k}">${n}</button>`).join('')}</div>
       <div class="body grid">${S.items.filter(i => i.slot === slot).map(i => {
         const own = p.owned.includes(i.id), on = p.equipped[i.slot] === i.id, trying = sure === i.id
-        return `<button class="item ${on ? 'on' : ''} ${trying ? 'trying' : ''}" data-do="${own ? 'wear' : 'buy'}" data-item="${i.id}" aria-label="${esc(i.name)}, ${on ? 'wearing, tap to take off' : own ? 'owned, tap to wear' : trying ? `tap again to buy for ${i.price} pearls` : `${i.price} pearls, tap to try on`}"><img alt="" src="${picture({ species: p.species, color: p.color, equipped: { [i.slot]: i.id } }, i.slot)}"><b>${esc(i.name)}</b><small>${on ? 'Wearing' : own ? 'Yours' : trying ? (i.price > p.pearls ? `${i.price - p.pearls} more pearls` : `Buy for ${i.price}`) : `${I.pearl}${i.price}`}</small></button>`
+        return `<button class="item ${on ? 'on' : ''} ${trying ? 'trying' : ''}" data-do="${own ? 'wear' : 'buy'}" data-item="${i.id}" aria-label="${esc(i.name)}, ${on ? 'wearing, tap to take off' : own ? 'owned, tap to wear' : trying ? `tap again to buy for ${i.price} pearls` : `${i.price} pearls, tap to try on`}"><img alt="" src="${picture({ species: p.species, color: p.color, look: p.look, equipped: { [i.slot]: i.id } }, i.slot)}"><b>${esc(i.name)}</b><small>${on ? 'Wearing' : own ? 'Yours' : trying ? (i.price > p.pearls ? `${i.price - p.pearls} more pearls` : `Buy for ${i.price}`) : `${I.pearl}${i.price}`}</small></button>`
       }).join('')}</div>`
   },
   island() {
@@ -150,12 +155,18 @@ const SHEETS = {
       <div class="body">${S.mail.length ? `<ul class="letters">${S.mail.map(m => `<li class="${m.kind}"><span class="badge">${icon[m.kind]}</span><div><p dir="auto">${say[m.kind](m)}</p><small>${esc(mateName())} · ${when(m.at)}</small></div></li>`).join('')}</ul>` : `<p class="empty">No mail yet. Notes and hugs from ${esc(mateName())} arrive here.</p>`}</div>`
   },
   setup() {
-    const d = draft, first = !mine().name
-    return (first ? '<header><h2>Welcome to your island</h2></header>' : head('Your character')) + `<form class="body" id="profile">
-      <label class="field">Your name<input name="name" dir="auto" maxlength="20" required value="${esc(d.name)}" autocomplete="off" enterkeyhint="done"></label>
-      <fieldset><legend>Character</legend>${radios('species', d.species, Object.entries(SPECIES))}</fieldset>
-      <fieldset><legend>Colour</legend><div class="pick dots">${Object.entries(COLORS).map(([k, c]) => `<label><input type="radio" name="color" value="${k}" ${d.color === k ? 'checked' : ''} aria-label="${k}"><span style="--c:${c[0]};--d:${c[2]}"></span></label>`).join('')}</div></fieldset>
-      <div class="foot">${first ? '' : `<button type="button" class="btn soft" data-do="mute">Sound: ${isMuted() ? 'off' : 'on'}</button>`}<button class="btn main">${first ? 'Step onto the island' : 'Save'}</button></div></form>`
+    const d = draft, first = !mine().name, F = S.family, kid = who === 'kid'
+    const tabs = [['me', 'You'], F.kid && ['kid', F.kid.name], F.cat && ['cat', F.cat.name]].filter(Boolean)
+    const wear = (k, title) => { const l = S.items.filter(i => i.slot === k && S.kidItems.includes(i.id)); return l.length ? `<fieldset><legend>${title}</legend><div class="wrap">${radios(k, d[k] || '', [['', 'None'], ...l.map(i => [i.id, esc(i.name)])])}</div></fieldset>` : '' }
+    return (first ? '<header><h2>Welcome to your island</h2></header>' : head(who === 'me' ? 'Your character' : esc(F[who].name))) + (first || tabs.length < 2 ? '' : `<div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" aria-selected="${who === k}" data-who="${k}"><span dir="auto">${esc(n)}</span></button>`).join('')}</div>`) + `<form class="body" id="profile" data-species="${d.species}">
+      ${who === 'me' ? `<label class="field">Your name<input name="name" dir="auto" maxlength="20" required value="${esc(d.name)}" autocomplete="off" enterkeyhint="done"></label>
+      <fieldset><legend>Character</legend>${radios('species', d.species, Object.entries(SPECIES))}</fieldset>` : ''}
+      <fieldset><legend>Fur</legend><div class="pick dots">${Object.entries(COLORS).map(([k, c]) => `<label><input type="radio" name="color" value="${k}" ${d.color === k ? 'checked' : ''} aria-label="${FUR[k]}"><span style="--c:${c[0]};--d:${c[2]}"></span></label>`).join('')}</div></fieldset>
+      <fieldset class="cats"><legend>Markings</legend><div class="wrap">${radios('pattern', d.pattern || 'plain', Object.entries(LOOKS.pattern))}</div></fieldset>
+      <fieldset><legend>Eyes</legend><div class="pick dots">${Object.entries(LOOKS.eyes).map(([k, c]) => `<label><input type="radio" name="eyes" value="${k}" ${(d.eyes || 'dark') === k ? 'checked' : ''} aria-label="${k} eyes"><span style="--c:${c}"></span></label>`).join('')}</div></fieldset>
+      <fieldset class="cats"><legend>Ears</legend>${radios('ears', d.ears || 'up', Object.entries(LOOKS.ears))}</fieldset>
+      ${kid ? `${wear('hat', 'Hat')}${wear('body', 'Clothes')}${wear('back', 'Extras')}<p class="lead small">She can borrow anything either of you owns.</p><button type="button" class="btn soft" data-do="match">Dress her like me</button>` : ''}
+      <div class="foot">${first || who !== 'me' ? '' : `<button type="button" class="btn soft" data-do="mute">Sound: ${isMuted() ? 'off' : 'on'}</button>`}<button class="btn main">${first ? 'Step onto the island' : 'Save'}</button></div></form>`
   },
 }
 function draw() {
@@ -165,7 +176,7 @@ function draw() {
   el.dataset.name = sheet; el.innerHTML = SHEETS[sheet](); el.inert = false; el.classList.add('open')
   el.querySelector('.body').scrollTop = y || 0
   const pose = sheet === 'outfits' || sheet === 'setup'
-  game.setPortrait(pose, innerWidth < 700 ? el.offsetHeight : 1, sheet === 'outfits' && slot === 'back')
+  game.setPortrait(pose && (sheet === 'setup' ? who : 'me'), innerWidth < 700 ? el.offsetHeight : 1, sheet === 'outfits' && slot === 'back' && !!(sure || mine().equipped.back) && !HELD.includes(sure || mine().equipped.back))
 }
 
 /* ---------- actions ---------- */
@@ -178,6 +189,8 @@ const DO = {
     sheet || !won ? toast(`Done! ${won}`) : game.floatText(won)
   },
   async undo({ id }) { if (await act('undo', { id })) toast('Moved back to the list.') },
+  rest() { resting = true; play('tap'); hud(); toast('Put away. Your quests are in the list whenever you want them.') },
+  match() { const e = mine().equipped; for (const k of ['hat', 'body', 'back']) draft[k] = S.kidItems.includes(e[k]) ? e[k] : ''; play('pop'); game.previewOf('kid', { ...coatOf(draft), equipped: { hat: draft.hat, body: draft.body, back: draft.back } }); $('#sheet').dataset.name = ''; draw() },
   skip() { skip++; play('tap'); hud() },
   add() {
     draft = { title: '', list: sheet === 'quests' ? listId(tab) : S.me, repeat: 'none', due: '' }; open('form')
@@ -205,11 +218,13 @@ document.addEventListener('click', e => {
   else if ('open' in d) { play('tap'); open(d.open === sheet ? null : d.open || null) }
   else if (d.tab) { tab = d.tab; play('tap'); $('#sheet').dataset.name = ''; draw() }
   else if (d.slot) { slot = d.slot; sure = null; game.preview(mine()); play('tap'); $('#sheet').dataset.name = ''; draw() }
-  else if ('settings' in d) { draft = { ...mine() }; open('setup') }
+  else if ('settings' in d) { who = 'me'; draft = flat(mine()); open('setup') }
+  else if (d.who) { who = d.who; draft = flat(who === 'me' ? mine() : S.family[who]); play('tap'); $('#sheet').dataset.name = ''; draw() }
 })
 document.addEventListener('input', e => {
   const f = e.target.form
-  if (f?.id === 'profile') { Object.assign(draft, Object.fromEntries(new FormData(f))); game.preview({ ...draft, equipped: mine().equipped }) }
+  if (f?.id === 'profile') { Object.assign(draft, Object.fromEntries(new FormData(f))); f.dataset.species = draft.species || 'cat'
+    who === 'me' ? game.preview({ ...coatOf(draft), equipped: mine().equipped }) : game.previewOf(who, { ...coatOf(draft), equipped: { hat: draft.hat, body: draft.body, back: draft.back } }) }
 })
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target; if (!S) return begin()
@@ -228,7 +243,7 @@ document.addEventListener('submit', async e => {
     if (await act('mail', { kind: 'note', body: d.body })) { play('hug'); toast(`Sent to ${mateName()}.`) }
     else if ($('#note')) $('#note').body.value = d.body
   }
-  if (f.id === 'profile' && await act('profile', d)) { play('buy'); open(null); game.cheer() }
+  if (f.id === 'profile' && await (who === 'me' ? act('profile', d) : act('family', { ...d, who }))) { play('buy'); open(null); game.cheer() }
 })
 addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) open(null) })
 addEventListener('resize', () => { if (sheet && !document.activeElement?.matches?.('input')) draw() })
@@ -245,28 +260,33 @@ async function begin() {
   S = first
   game = makeGame($('#scene'), {
     tapOutside: () => { if (!sheet) return false; open(null); return true },
+    calm: v => document.body.classList.toggle('calm', v), // nothing asks for anything while they sit together
     move: m => tell({ type: 'go', ...m }),
     async use(kind, u) {
       if (kind === 'house') open('outfits')
       if (kind === 'board') open('quests')
       if (kind === 'mailbox') open('mail')
       if (kind === 'mate') DO.hug()
+      if (kind === 'kid') { play('kid'); game.say((S.family.kid.calls || {})[S.me] || 'Hehe!') }
+      if (kind === 'cat') { play('purr'); game.catHearts(); if (S.gift && await act('gift')) { play('buy'); game.catHearts(true); game.floatText('+5 pearls'); toast(`${S.family.cat.name} brought you a little gift.`) } }
+      if (kind === 'memory') { play('calm'); tell({ type: 'sit' }) }
       if (kind === 'locked') { const z = ZONES.find(q => q.id === u.zone); toast(`Something is hidden in the mist. ${stars(z.stars - S.stars)} to go.`) }
       if (kind === 'shell' && !S.shells.includes(u.n) && await act('shell', { n: u.n })) { play('pop'); game.floatText('+2 pearls'); game.burst(u.x, .4, u.z, ['#ffffff', '#ffd9e6'], 12) }
     },
   }, S.me === 'a')
   $('#gate').hidden = true; document.body.classList.add('ready'); take(first, false)
-  if (!mine().name) { draft = { name: mine().realName, species: mine().species, color: mine().color }; open('setup'); game.preview({ ...draft, equipped: {} }) }
+  if (!mine().name) { who = 'me'; draft = { ...flat(mine()), name: mine().realName }; open('setup'); game.preview({ ...coatOf(draft), equipped: {} }) }
   else welcomeBack()
-  const here = type => { const p = game.me(); tell({ type, x: p.x, z: p.z }) }
+  const here = type => { const p = game.me(); tell({ type, ...p }) }
   listen(S.channel, m => {
     if (m.who === S.me) { if (m.type === 'changed') refresh(); return }
     if (m.type === 'bye') { lastSeen = 0; return game.mate.online(false) }
     lastSeen = Date.now(); game.mate.online(true)
     if (m.type === 'changed') refresh()
-    if (m.type === 'hello') { game.mate.at(m.x, m.z); here('here') }
-    if (m.type === 'here') game.mate.at(m.x, m.z)
+    if (m.type === 'hello' || m.type === 'here') m.sit ? game.mate.sit() : game.mate.at(m.x, m.z)
+    if (m.type === 'hello') here('here')
     if (m.type === 'go') game.mate.go(m.from, m.to)
+    if (m.type === 'sit') game.mate.sit()
     if (m.type === 'cheer') game.mate.cheer()
     if (m.type === 'hug') { game.hearts(); game.mate.hearts(); play('hug'); toast(`${mateName()} gave you a hug!`) }
   })

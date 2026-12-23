@@ -1,7 +1,7 @@
 // Small modelling kit: soft toon materials and shape helpers shared by everything in the scene.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-const ramp = new THREE.DataTexture(new Uint8Array([150, 198, 236, 255]), 4, 1, THREE.RedFormat)
+export const ramp = new THREE.DataTexture(new Uint8Array([150, 198, 236, 255]), 4, 1, THREE.RedFormat)
 ramp.minFilter = ramp.magFilter = THREE.LinearFilter; ramp.needsUpdate = true
 const cache = new Map()
 export const mat = (color, o = {}) => {

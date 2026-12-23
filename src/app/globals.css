@@ -6,6 +6,14 @@
    ========================================================================== */
 
 :root {
+  /* ---- Typefaces: one display and one interface face per theme ---- */
+  --font-display:        "Cormorant Garamond";
+  --font-ui:             "Karla";
+  --font-coffee-display: "Bricolage Grotesque";
+  --font-coffee-ui:      "DM Mono";
+  --font-sky-display:    "Marcellus";
+  --font-sky-ui:         "Space Grotesk";
+
   /* ---- Reading Room palette ---- */
   --paper:        #F7F5EC;
   --card:         #FDFCF6;

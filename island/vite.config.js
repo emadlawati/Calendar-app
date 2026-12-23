@@ -10,6 +10,7 @@ const keepPagePrivate = {
   closeBundle() { mkdirSync(at('dist'), { recursive: true }); renameSync(at('../public/island-app/index.html'), at('dist/index.html')) },
 }
 export default defineConfig({
+  server: { port: 5196, strictPort: true }, // only for looking at island/dev/look.html
   root: at('.'), base: '/island-app/', plugins: [keepPagePrivate],
   build: { outDir: at('../public/island-app'), emptyOutDir: true, chunkSizeWarningLimit: 1200 },
 })

@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import prisma, { scopedTransaction } from "./prisma";
 import { pushAndReport } from "./notify";
 import type { User } from "./types";
@@ -14,7 +15,17 @@ import type { User } from "./types";
 export const REWARD = { pearls: 20, stars: 2 };
 
 const SPECIES = ["cat", "bunny", "bear", "fox"];
-const COLORS = ["cream", "pink", "sky", "lilac", "mint", "cocoa"];
+const COLORS = ["cream", "ginger", "smoke", "night", "cocoa", "pink", "sky", "lilac", "mint"];
+const LOOK = {
+  pattern: ["plain", "tabby", "tuxedo", "calico", "points"],
+  eyes: ["dark", "amber", "green", "blue"],
+  ears: ["up", "folded"],
+};
+/** What the little one may always wear, whether or not anyone has bought it. */
+const KID_OWN = ["bow", "strawberry"];
+/** She may borrow the rest of what they own, but not a hot coffee. */
+const kidWardrobe = (owned: string[]) => [...new Set([...KID_OWN, ...owned])].filter((i) => i !== "latte");
+const GIFT_PEARLS = 5;
 
 export const ITEMS = ([
   ["bow", "Ribbon bow", "hat", 15], ["daisy", "Daisy crown", "hat", 30],
@@ -22,10 +33,19 @@ export const ITEMS = ([
   ["sailorhat", "Sailor cap", "hat", 45], ["frog", "Frog hood", "hat", 60],
   ["beanie", "Snow beanie", "hat", 40], ["chef", "Chef hat", "hat", 40],
   ["wizard", "Starry wizard hat", "hat", 75], ["crown", "Pearl crown", "hat", 150],
+  ["kumma", "Kumma", "hat", 35], ["massar", "Massar", "hat", 50],
+  ["lihaf", "Omani headscarf", "hat", 50], ["hijab", "Soft hijab", "hat", 35],
+  ["gradcap", "SQU graduation cap", "hat", 45], ["headset", "Gaming headset", "hat", 40],
   ["scarf", "Cosy scarf", "body", 20], ["sailor", "Sailor top", "body", 50],
   ["strawberry", "Strawberry dress", "body", 60], ["overalls", "Garden overalls", "body", 50],
   ["raincoat", "Yellow raincoat", "body", 55], ["tutu", "Petal tutu", "body", 65],
   ["puffer", "Snow puffer", "body", 60], ["royal", "Royal gown", "body", 140],
+  ["dishdasha", "Dishdasha", "body", 55], ["omani", "Omani dress", "body", 70],
+  ["abaya", "Embroidered abaya", "body", 60], ["trench", "London trench coat", "body", 60],
+  ["gradgown", "SQU graduation gown", "body", 60], ["gym", "Gym kit", "body", 40],
+  ["apron", "Barista apron", "body", 35],
+  ["latte", "Hot Spanish latte", "back", 25], ["book", "Good book", "back", 25],
+  ["umbrella", "London umbrella", "back", 45],
   ["satchel", "Leaf satchel", "back", 25], ["balloon", "Heart balloon", "back", 35],
   ["cape", "Hero cape", "back", 55], ["bee", "Bee wings", "back", 70],
   ["fairy", "Fairy wings", "back", 90], ["angel", "Cloud wings", "back", 120],
@@ -40,6 +60,21 @@ const sideOf = (role: string | null) => (role === "Husband" ? "a" : role === "Wi
 const listOf = (tag: string | null) => (tag === "husband" ? "a" : tag === "wife" ? "b" : "shared");
 const muscatDay = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Muscat" });
 type Worn = Record<string, string>;
+type Member = { name: string; color?: string; look?: Record<string, string>; equipped?: Worn; [k: string]: unknown };
+type Family = { kid?: Member; cat?: Member; memory?: Member };
+
+/** Colour and markings from the page, or a refusal. */
+function readCoat(data: Record<string, unknown>) {
+  const one = (k: string, allowed: string[]) => {
+    const v = data[k] ?? allowed[0];
+    if (typeof v !== "string" || !allowed.includes(v)) throw new IslandError("Pick one of the looks shown.");
+    return v;
+  };
+  return {
+    color: one("color", COLORS),
+    look: { pattern: one("pattern", LOOK.pattern), eyes: one("eyes", LOOK.eyes), ears: one("ears", LOOK.ears) },
+  };
+}
 
 /**
  * Whether this person may see the island at all.
@@ -126,13 +161,16 @@ export async function islandState(role: User) {
     stars: state.stars,
     reward: REWARD,
     items: ITEMS,
+    kidItems: kidWardrobe(owned.map((o) => o.item)),
     players: Object.fromEntries(players.map((p) => [sideOf(p.role), {
       id: sideOf(p.role), name: p.name,
       realName: members.find((m) => m.role === p.role)?.name ?? "",
-      species: p.species, color: p.color, pearls: p.pearls, equipped: p.equipped,
+      species: p.species, color: p.color, look: p.look, pearls: p.pearls, equipped: p.equipped,
       owned: owned.filter((o) => o.role === p.role).map((o) => o.item),
     }])),
     shells: me.shellsDay === today ? me.shells : [],
+    family: state.family,
+    gift: !!(state.family as Family).cat && me.giftDay !== today,
     tasks: tasks.map((t) => ({
       id: t.id, title: t.title, list: listOf(t.personTag), tag: t.personTag,
       due: t.dueDate?.toISOString().slice(0, 10) ?? null,
@@ -163,11 +201,45 @@ export async function islandAct(role: User, action: string, data: Record<string,
     case "profile": {
       const name = text("name");
       if (!name || name.length > 20) throw new IslandError("Names can be 1 to 20 letters.");
-      if (!SPECIES.includes(text("species")) || !COLORS.includes(text("color"))) {
-        throw new IslandError("Pick one of the characters shown.");
-      }
+      if (!SPECIES.includes(text("species"))) throw new IslandError("Pick one of the characters shown.");
       await prisma.islandPlayer.updateMany({
-        where: { role }, data: { name, species: text("species"), color: text("color") },
+        where: { role }, data: { name, species: text("species"), ...readCoat(data) },
+      });
+      return;
+    }
+
+    // Either of them may dress the little one or change the cat's coat.
+    case "family":
+      return scopedTransaction(async (tx, coupleId) => {
+        const who = text("who");
+        // Locked while it is read and rewritten, so two phones cannot lose
+        // each other's change.
+        await tx.$queryRaw`SELECT 1 FROM "IslandState" WHERE "coupleId" = ${coupleId} FOR UPDATE`;
+        const { family } = await tx.islandState.findUniqueOrThrow({ where: { coupleId } });
+        const all = family as Family;
+        const member = who === "kid" ? all.kid : who === "cat" ? all.cat : undefined;
+        if (!member) throw new IslandError("Nobody by that name lives here.");
+        const next: Member = { ...member, ...readCoat(data) };
+        if (who === "kid") {
+          const owned = (await tx.islandOwned.findMany({ where: { coupleId } })).map((o) => o.item);
+          next.equipped = {};
+          for (const slot of ["hat", "body", "back"]) {
+            const item = ITEMS.find((i) => i.id === text(slot) && i.slot === slot);
+            if (item && kidWardrobe(owned).includes(item.id)) next.equipped[slot] = item.id;
+          }
+        }
+        await tx.islandState.update({
+          where: { coupleId }, data: { family: { ...all, [who]: next } as Prisma.InputJsonObject },
+        });
+      });
+
+    case "gift": {
+      const today = muscatDay();
+      const { family } = await prisma.islandState.findFirstOrThrow({ select: { family: true } });
+      if (!(family as Family).cat) throw new IslandError("Nobody has a gift for you just now.");
+      await prisma.islandPlayer.updateMany({
+        where: { role, OR: [{ giftDay: null }, { giftDay: { not: today } }] },
+        data: { giftDay: today, pearls: { increment: GIFT_PEARLS } },
       });
       return;
     }

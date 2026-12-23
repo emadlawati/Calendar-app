@@ -3,6 +3,7 @@
  *
  *   node scripts/open-island.mjs [coupleId] [--commit]
  *   node scripts/open-island.mjs [coupleId] --reveal --commit
+ *   node scripts/open-island.mjs [coupleId] --family family.json --commit
  *
  * Without --commit it only says what it would do. It creates the five island
  * tables if they are missing (prisma/island.sql — new tables only, no existing
@@ -24,7 +25,8 @@ for (const line of existsSync(envFile) ? readFileSync(envFile, "utf8").split("\n
 
 const args = process.argv.slice(2);
 const COMMIT = args.includes("--commit"), REVEAL = args.includes("--reveal");
-const id = args.find((a) => !a.startsWith("--"));
+const FAMILY = args.includes("--family") ? JSON.parse(readFileSync(args[args.indexOf("--family") + 1], "utf8")) : null;
+const id = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--family");
 const TABLES = ["IslandState", "IslandPlayer", "IslandOwned", "IslandReward", "IslandMail"];
 const p = new PrismaClient();
 const stop = async (why) => { console.error(why); await p.$disconnect(); process.exit(1); };
@@ -55,6 +57,17 @@ if (have.length === 0) {
   }
 } else if (have.length !== TABLES.length) await stop(`Only some island tables exist: ${have.join(", ")}. Look before going on.`);
 
+// Columns added to the island's own tables since they were first made.
+const LATER = [["IslandState", "family", "JSONB NOT NULL DEFAULT '{}'"], ["IslandPlayer", "look", "JSONB NOT NULL DEFAULT '{}'"], ["IslandPlayer", "giftDay", "TEXT"]];
+let behind = false;
+for (const [table, column, type] of have.length ? LATER : []) {
+  const [there] = await p.$queryRaw`select 1 as ok from information_schema.columns where table_schema = 'public' and table_name = ${table} and column_name = ${column}`;
+  if (there) continue;
+  say(`add ${table}.${column}`);
+  if (COMMIT) await p.$executeRawUnsafe(`alter table "${table}" add column "${column}" ${type}`);
+  else behind = true;
+}
+
 if (COMMIT || have.length) {
   // The app works as this role; without its privileges every query would fail.
   for (const t of TABLES) {
@@ -68,8 +81,9 @@ if (COMMIT || have.length) {
   console.log("  tables are there, protected, and usable by the app");
 }
 
-const state = have.length ? await p.islandState.findUnique({ where: { coupleId: couple.id } }) : null;
-if (!state) {
+const state = have.length && !behind ? await p.islandState.findUnique({ where: { coupleId: couple.id } }) : null;
+if (behind) console.log("  (the rest can be checked once those columns exist)");
+else if (!state) {
   say("open the island, for the husband only");
   if (COMMIT) await p.$transaction([
     p.islandState.create({ data: { coupleId: couple.id, channel: randomUUID() } }),
@@ -82,6 +96,11 @@ if (!state) {
 if (REVEAL && !state?.revealedAt) {
   say("reveal it to the wife");
   if (COMMIT) await p.islandState.update({ where: { coupleId: couple.id }, data: { revealedAt: new Date() } });
+}
+
+if (FAMILY) {
+  say(`set who lives there: ${Object.values(FAMILY).map((f) => f.name).join(", ")}`);
+  if (COMMIT) await p.islandState.update({ where: { coupleId: couple.id }, data: { family: FAMILY } });
 }
 
 console.log(COMMIT ? "\nDone." : "\nDry run — nothing changed. Re-run with --commit.");
