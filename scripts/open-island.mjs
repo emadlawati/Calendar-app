@@ -26,7 +26,8 @@ for (const line of existsSync(envFile) ? readFileSync(envFile, "utf8").split("\n
 const args = process.argv.slice(2);
 const COMMIT = args.includes("--commit"), REVEAL = args.includes("--reveal");
 const FAMILY = args.includes("--family") ? JSON.parse(readFileSync(args[args.indexOf("--family") + 1], "utf8")) : null;
-const id = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--family");
+const COAT = args.includes("--coat") ? args[args.indexOf("--coat") + 1] : null;
+const id = args.find((a, i) => !a.startsWith("--") && !["--family", "--coat"].includes(args[i - 1]));
 const TABLES = ["IslandState", "IslandPlayer", "IslandOwned", "IslandReward", "IslandMail"];
 const p = new PrismaClient();
 const stop = async (why) => { console.error(why); await p.$disconnect(); process.exit(1); };
@@ -58,7 +59,7 @@ if (have.length === 0) {
 } else if (have.length !== TABLES.length) await stop(`Only some island tables exist: ${have.join(", ")}. Look before going on.`);
 
 // Columns added to the island's own tables since they were first made.
-const LATER = [["IslandState", "family", "JSONB NOT NULL DEFAULT '{}'"], ["IslandPlayer", "look", "JSONB NOT NULL DEFAULT '{}'"], ["IslandPlayer", "giftDay", "TEXT"]];
+const LATER = [["IslandState", "family", "JSONB NOT NULL DEFAULT '{}'"], ["IslandState", "home", "JSONB NOT NULL DEFAULT '{}'"], ["IslandPlayer", "look", "JSONB NOT NULL DEFAULT '{}'"], ["IslandPlayer", "giftDay", "TEXT"]];
 let behind = false;
 for (const [table, column, type] of have.length ? LATER : []) {
   const [there] = await p.$queryRaw`select 1 as ok from information_schema.columns where table_schema = 'public' and table_name = ${table} and column_name = ${column}`;
@@ -100,7 +101,12 @@ if (REVEAL && !state?.revealedAt) {
 
 if (FAMILY) {
   say(`set who lives there: ${Object.values(FAMILY).map((f) => f.name).join(", ")}`);
-  if (COMMIT) await p.islandState.update({ where: { coupleId: couple.id }, data: { family: FAMILY } });
+  // Anything they changed on the island since wins; the file only fills in what is missing.
+  const now = state?.family ?? {}, family = { ...now };
+  for (const [who, member] of Object.entries(FAMILY)) family[who] = { ...member, ...now[who] };
+  // --coat cat: that one's fur comes from the file after all.
+  if (COAT) Object.assign(family[COAT], { color: FAMILY[COAT].color, look: FAMILY[COAT].look });
+  if (COMMIT) await p.islandState.update({ where: { coupleId: couple.id }, data: { family } });
 }
 
 console.log(COMMIT ? "\nDone." : "\nDry run — nothing changed. Re-run with --commit.");

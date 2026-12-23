@@ -3,6 +3,7 @@ import './style.css'
 import { call, listen, send, localDay } from './net.js'
 import { makeGame, picture, HELD } from './game.js'
 import { ZONES } from './world.js'
+import { PLACES, HOME, DRINKS, homeOf } from './places.js'
 import { COLORS, SPECIES, LOOKS } from './character.js'
 import { play, isMuted, toggleMute } from './sound.js'
 
@@ -15,6 +16,7 @@ const I = {
   map: svg('<ellipse cx="12" cy="16.5" rx="9" ry="3.7"/><path d="M12 13V6c-2-2.500-5-2-6 0M12 6c2-2.500 5-2 6 0"/>'), mail: svg('<rect x="3" y="5.5" width="18" height="13.5" rx="3"/><path d="m4 8 8 6 8-6"/>'),
   star: svg('<path d="m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1.100 5.900L12 16.800l-5.300 2.900 1.100-5.900L3.500 9.700l5.900-.8Z"/>', 1), heart: svg('<path d="M12 20S3.500 15 3.500 9A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 8.500 2c0 6-8.500 11-8.500 11Z"/>', 1),
   pearl: '<i class="pearl"></i>', repeat: svg('<path d="m17 3 3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4"/>'),
+  boat: svg('<path d="M12 3v12M12 4c4 2 6 6 6 9h-6M4 16h16l-2.500 4h-11Z"/>'), cup: svg('<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5ZM16 10h1.500a2.500 2.500 0 0 1 0 5H16M8 3v2.500M12 3v2.500"/>'),
   lock: svg('<rect x="5" y="11" width="14" height="9" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
 }
 
@@ -22,7 +24,7 @@ let resting = false // the quest card was put away until the next visit
 let S, game, sheet = null, tab = 'mine', slot = 'hat', skip = 0, editing = null, draft = null, sure = null, who = 'me', lastSeen = 0, busy = false, version = 0
 const mateId = () => S.me === 'a' ? 'b' : 'a', mine = () => S.players[S.me], mate = () => S.players[mateId()]
 const mateName = () => mate().name || mate().realName || 'Partner'
-const FUR = { cream: 'Cream', ginger: 'Ginger', smoke: 'Grey', night: 'Black', cocoa: 'Brown', pink: 'Pink', sky: 'Sky blue', lilac: 'Lilac', mint: 'Mint' }
+const FUR = { cream: 'Cream', ginger: 'Ginger', smoke: 'Grey', night: 'Black', cocoa: 'Brown', bark: 'Dark brown', pink: 'Pink', sky: 'Sky blue', lilac: 'Lilac', mint: 'Mint' }
 const flat = p => ({ name: p.name, species: p.species || 'cat', color: p.color || 'cream', ...p.look, ...p.equipped })
 const coatOf = d => ({ species: d.species || 'cat', color: d.color, look: { pattern: d.pattern, eyes: d.eyes, ears: d.ears } })
 const listId = t => t === 'mine' ? S.me : t === 'mate' ? mateId() : 'shared'
@@ -30,12 +32,14 @@ const tell = m => send({ ...m, who: S.me })
 
 /* ---------- state ---------- */
 function take(next, animate = true) {
-  const had = !!S; S = next
+  const had = !!S, was = S?.stars ?? 0; S = next
+  const place = had && PLACES.find(p => p.stars > was && p.stars <= S.stars)
   const fresh = game.setState(S, animate && had)
   if (fresh.length) celebrate(fresh.at(-1))
+  if (place) setTimeout(() => news('A new place to visit', place.name, 'Take the boat whenever you like'), fresh.length ? 5200 : 0)
   hud()
   const typing = document.activeElement?.matches?.('#sheet input, #sheet textarea')
-  if (sheet && sheet !== 'form' && sheet !== 'setup' && sheet !== 'parcel' && !typing) draw()
+  if (sheet && sheet !== 'form' && sheet !== 'setup' && sheet !== 'home' && sheet !== 'parcel' && !typing) draw()
 }
 async function act(action, data) {
   if (busy) return null
@@ -77,17 +81,30 @@ function hud() {
 let toastTimer, newsTimer
 function toast(text) { const el = $('#toast'); el.textContent = text; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3800) }
 function celebrate(z) {
+  if (game.at() !== 'isle') go('isle')
   open(null); play('open'); const p = game.visit(z.id)
   for (const d of [400, 1100, 1900]) setTimeout(() => game.burst(p.x, 2.5, p.z, game.PARTY, 28), d)
-  const el = $('#news'); el.innerHTML = `<small>New on your island</small><b>${z.name}</b><span>${z.text}</span>`; el.classList.add('show')
+  news('New on your island', z.name, z.text)
+}
+function news(small, name, text) {
+  const el = $('#news'); el.innerHTML = `<small>${small}</small><b>${name}</b><span>${text}</span>`; el.classList.add('show')
   clearTimeout(newsTimer); newsTimer = setTimeout(() => el.classList.remove('show'), 4600)
 }
+
+/* ---------- going places ---------- */
+const here = (type = 'here') => tell({ type, ...game.me() })
+function go(id) {
+  const el = $('#veil'); clearTimeout(go.timer); el.classList.add('show'); play(id === 'home' || id === 'quiet' || game.at() === 'home' || game.at() === 'quiet' ? 'door' : 'open')
+  game.go(id); here(); go.timer = setTimeout(() => el.classList.remove('show'), 260)
+}
+function hold(item) { game.hold(item); here() }
 
 /* ---------- sheets ---------- */
 function open(name) {
   if (sheet === 'setup' && !mine().name) return
   const had = sheet; sheet = name; sure = null
   if (name !== 'form') editing = null
+  if (had === 'home') game.home(S.home)
   if (had === 'outfits' || had === 'setup') { game.preview(mine()); for (const k of ['kid', 'cat']) if (S.family[k]) game.previewOf(k, S.family[k]) }
   document.body.classList.toggle('sheeted', !!name); draw()
   if (name === 'mail' && S.unread) call('seen').then(n => { S = n; game.setState(S); hud() }).catch(() => {})
@@ -137,22 +154,36 @@ const SHEETS = {
   outfits() {
     const p = mine()
     return head('Outfits', `<span class="chip">${I.pearl}<b>${p.pearls}</b></span>`) + `<div class="tabs" role="tablist">${[['hat', 'Hats'], ['body', 'Clothes'], ['back', 'Extras']].map(([k, n]) => `<button role="tab" aria-selected="${slot === k}" data-slot="${k}">${n}</button>`).join('')}</div>
-      <div class="body grid">${S.items.filter(i => i.slot === slot).map(i => {
+      <div class="body">${[[true, 'One of a kind'], [false, 'Everyday']].map(([sp, title]) => `<h3>${title}</h3><div class="grid ${sp ? 'rare' : ''}">${S.items.filter(i => i.slot === slot && !!i.special === sp).map(i => {
         const own = p.owned.includes(i.id), on = p.equipped[i.slot] === i.id, trying = sure === i.id
         return `<button class="item ${on ? 'on' : ''} ${trying ? 'trying' : ''}" data-do="${own ? 'wear' : 'buy'}" data-item="${i.id}" aria-label="${esc(i.name)}, ${on ? 'wearing, tap to take off' : own ? 'owned, tap to wear' : trying ? `tap again to buy for ${i.price} pearls` : `${i.price} pearls, tap to try on`}"><img alt="" src="${picture({ species: p.species, color: p.color, look: p.look, equipped: { [i.slot]: i.id } }, i.slot)}"><b>${esc(i.name)}</b><small>${on ? 'Wearing' : own ? 'Yours' : trying ? (i.price > p.pearls ? `${i.price - p.pearls} more pearls` : `Buy for ${i.price}`) : `${I.pearl}${i.price}`}</small></button>`
-      }).join('')}</div>`
+      }).join('')}</div>`).join('')}</div>`
   },
   island() {
-    return head('Island', `<span class="chip">${I.star}<b>${S.stars}</b></span>`) + `<div class="body"><p class="lead">Finish shared quests to earn stars and grow the island.</p><ul class="zones">${ZONES.map(z => {
+    const at = game.at(), isle = { id: 'isle', stars: 0, name: 'Our island', text: 'Back to the garden' }
+    return head('Island', `<span class="chip">${I.star}<b>${S.stars}</b></span>`) + `<div class="body"><h3>Places</h3><ul class="zones">${[isle, ...PLACES].map(p => {
+      const on = S.stars >= p.stars, now = at === p.id || (p.id === 'squ' && at === 'quiet')
+      return `<li class="${on ? 'on' : ''}"><span class="badge">${on ? I.boat : I.lock}</span><div><b>${p.name}</b><span>${on ? p.text : `${stars(p.stars - S.stars)} to go`}</span></div>${now ? '<small>You are here</small>' : on ? `<button class="btn soft small" data-do="go" data-place="${p.id}" aria-label="Go to ${p.name}">Go</button>` : ''}</li>`
+    }).join('')}</ul><h3>In the garden</h3><p class="lead">Finish shared quests to earn stars and grow the island.</p><ul class="zones">${ZONES.map(z => {
       const on = S.stars >= z.stars
       return `<li class="${on ? 'on' : ''}"><span class="badge">${on ? I.check : I.lock}</span><div><b>${z.name}</b><span>${on ? z.text : `${stars(z.stars - S.stars)} to go`}</span></div>${on ? `<button class="btn soft small" data-do="visit" data-zone="${z.id}" aria-label="Look at ${z.name}">Look</button>` : ''}</li>`
     }).join('')}</ul></div>`
   },
   mail() {
-    const say = { note: m => esc(m.body), hug: () => 'Sent you a hug' }, icon = { note: I.mail, hug: I.heart }
+    const say = { note: m => esc(m.body), hug: () => 'Sent you a hug', drink: m => `Made you ${DRINKS[m.body]?.a || 'a drink'}` }, icon = { note: I.mail, hug: I.heart, drink: I.cup }
     const when = at => { const m = Math.floor((Date.now() - new Date(at)) / 6e4); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) }
     return head('Mail') + `<form id="note"><input name="body" dir="auto" maxlength="280" placeholder="Write to ${esc(mateName())}" aria-label="Note to ${esc(mateName())}" autocomplete="off" enterkeyhint="send"><button class="btn main">Send</button><button type="button" class="btn soft hug" data-do="hug" aria-label="Send a hug">${I.heart}</button></form>
       <div class="body">${S.mail.length ? `<ul class="letters">${S.mail.map(m => `<li class="${m.kind}"><span class="badge">${icon[m.kind]}</span><div><p dir="auto">${say[m.kind](m)}</p><small>${esc(mateName())} · ${when(m.at)}</small></div></li>`).join('')}</ul>` : `<p class="empty">No mail yet. Notes and hugs from ${esc(mateName())} arrive here.</p>`}</div>`
+  },
+  coffee() {
+    const held = game.holding(), near = game.mate.near(), cup = Object.hasOwn(DRINKS, held || '')
+    return head('Coffee bar') + `<div class="body"><div class="menu">${Object.entries(DRINKS).map(([k, d]) => `<button class="item ${held === k ? 'on' : ''}" data-do="brew" data-drink="${k}"><img alt="" src="${picture({ species: mine().species, color: mine().color, look: mine().look, equipped: { back: k } }, 'back')}"><b>${d.name}</b></button>`).join('')}</div>
+      ${cup ? `<div class="foot"><button class="btn soft" data-do="finish">Finish it</button><button class="btn main" data-do="hand">${near ? `Hand it to ${esc(mateName())}` : `Send it to ${esc(mateName())}`}</button></div>` : '<p class="lead small">Pick one and it is made for you.</p>'}</div>`
+  },
+  home() {
+    const names = { wall: 'Walls', floor: 'Floor', sofa: 'Sofa', rug: 'Rug' }, lights = { day: 'Daylight', warm: 'Warm', rosy: 'Rosy', stars: 'Fairy lights' }
+    return head('Decorate') + `<form class="body" id="decorate">${Object.entries(names).map(([k, n]) => `<fieldset><legend>${n}</legend><div class="pick dots">${Object.entries(HOME[k]).map(([v, c]) => `<label><input type="radio" name="${k}" value="${v}" ${draft[k] === v ? 'checked' : ''} aria-label="${v}"><span style="--c:${c}"></span></label>`).join('')}</div></fieldset>`).join('')}
+      <fieldset><legend>Lights</legend><div class="wrap">${radios('light', draft.light, Object.entries(lights))}</div></fieldset><div class="foot"><button class="btn main">Save</button></div></form>`
   },
   setup() {
     const d = draft, first = !mine().name, F = S.family, kid = who === 'kid'
@@ -207,7 +238,17 @@ const DO = {
     sure = null; if (await act('buy', { item })) { play('buy'); game.cheer(); toast(`${i.name} is yours.`) }
   },
   async wear({ item }) { sure = null; if (await act('wear', { item })) play('pop') },
-  visit({ zone }) { open(null); game.visit(zone); play('tap') },
+  go({ place }) { open(null); go(place) },
+  brew({ drink }) {
+    play('brew'); hold(drink); game.steam(DRINKS[drink].steam); toast(`${DRINKS[drink].name}, just how you like it.`); draw()
+  },
+  finish() { hold(null); play('pop'); open(null) },
+  async hand() {
+    const d = game.holding(), near = game.mate.near()
+    if (near) { hold(null); tell({ type: 'drink', drink: d }); game.mate.hold(d); play('hug'); game.mate.hearts(); open(null); return toast(`${mateName()} has ${DRINKS[d].a}.`) }
+    if (await act('mail', { kind: 'drink', body: d })) { hold(null); play('hug'); open(null); toast(`${DRINKS[d].name} is waiting for ${mateName()}.`) }
+  },
+  visit({ zone }) { open(null); if (game.at() !== 'isle') go('isle'); game.visit(zone); play('tap') },
   async hug() { if (await act('mail', { kind: 'hug' })) { play('hug'); game.hearts(); game.mate.hearts(); tell({ type: 'hug' }); toast(`Hug sent to ${mateName()}.`) } },
   mute(_, b) { toggleMute(); play('tap'); b.textContent = `Sound: ${isMuted() ? 'off' : 'on'}` },
 }
@@ -223,6 +264,7 @@ document.addEventListener('click', e => {
 })
 document.addEventListener('input', e => {
   const f = e.target.form
+  if (f?.id === 'decorate') { Object.assign(draft, Object.fromEntries(new FormData(f))); game.home(draft) }
   if (f?.id === 'profile') { Object.assign(draft, Object.fromEntries(new FormData(f))); f.dataset.species = draft.species || 'cat'
     who === 'me' ? game.preview({ ...coatOf(draft), equipped: mine().equipped }) : game.previewOf(who, { ...coatOf(draft), equipped: { hat: draft.hat, body: draft.body, back: draft.back } }) }
 })
@@ -243,6 +285,7 @@ document.addEventListener('submit', async e => {
     if (await act('mail', { kind: 'note', body: d.body })) { play('hug'); toast(`Sent to ${mateName()}.`) }
     else if ($('#note')) $('#note').body.value = d.body
   }
+  if (f.id === 'decorate' && await act('home', d)) { play('buy'); open(null); game.cheer(); return toast('It looks lovely.') }
   if (f.id === 'profile' && await (who === 'me' ? act('profile', d) : act('family', { ...d, who }))) { play('buy'); open(null); game.cheer() }
 })
 addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) open(null) })
@@ -263,30 +306,41 @@ async function begin() {
     calm: v => document.body.classList.toggle('calm', v), // nothing asks for anything while they sit together
     move: m => tell({ type: 'go', ...m }),
     async use(kind, u) {
-      if (kind === 'house') open('outfits')
+      if (kind === 'house') go('home')
+      if (kind === 'wardrobe') open('outfits')
+      if (kind === 'paint') { draft = homeOf(S.home); open('home') }
+      if (kind === 'coffee' || kind === 'cafe') open('coffee')
+      if (kind === 'boat') open('island')
+      if (kind === 'exit') game.at() === 'home' || u.back ? go(u.back || 'isle') : open('island')
+      if (kind === 'door') go('quiet')
+      if (kind === 'karak') { play('brew'); hold('karak'); game.steam(DRINKS.karak.steam); toast('One karak, extra hot.') }
+      if (kind === 'books' || kind === 'bookshop') { const put = game.holding() === 'book'; play('pop'); hold(put ? null : 'book'); toast(put ? 'Back on the shelf.' : 'A good book. Find somewhere to sit.') }
+      if (kind === 'umbrellas') { const put = game.holding() === 'umbrella'; play('pop'); hold(put ? null : 'umbrella') }
+      if (kind === 'phone') { play('ring'); open('mail') }
+      if (kind === 'dates') toast('Sweet dates, straight from the palm.')
       if (kind === 'board') open('quests')
       if (kind === 'mailbox') open('mail')
       if (kind === 'mate') DO.hug()
       if (kind === 'kid') { play('kid'); game.say((S.family.kid.calls || {})[S.me] || 'Hehe!') }
       if (kind === 'cat') { play('purr'); game.catHearts(); if (S.gift && await act('gift')) { play('buy'); game.catHearts(true); game.floatText('+5 pearls'); toast(`${S.family.cat.name} brought you a little gift.`) } }
-      if (kind === 'memory') { play('calm'); tell({ type: 'sit' }) }
+      if (kind === 'sit') { play('calm'); here() }
       if (kind === 'locked') { const z = ZONES.find(q => q.id === u.zone); toast(`Something is hidden in the mist. ${stars(z.stars - S.stars)} to go.`) }
       if (kind === 'shell' && !S.shells.includes(u.n) && await act('shell', { n: u.n })) { play('pop'); game.floatText('+2 pearls'); game.burst(u.x, .4, u.z, ['#ffffff', '#ffd9e6'], 12) }
     },
   }, S.me === 'a')
+  if (location.hostname === 'localhost') window.island = game // for trying things out on this computer
   $('#gate').hidden = true; document.body.classList.add('ready'); take(first, false)
   if (!mine().name) { who = 'me'; draft = { ...flat(mine()), name: mine().realName }; open('setup'); game.preview({ ...coatOf(draft), equipped: {} }) }
   else welcomeBack()
-  const here = type => { const p = game.me(); tell({ type, ...p }) }
   listen(S.channel, m => {
     if (m.who === S.me) { if (m.type === 'changed') refresh(); return }
     if (m.type === 'bye') { lastSeen = 0; return game.mate.online(false) }
     lastSeen = Date.now(); game.mate.online(true)
     if (m.type === 'changed') refresh()
-    if (m.type === 'hello' || m.type === 'here') m.sit ? game.mate.sit() : game.mate.at(m.x, m.z)
+    if (m.type === 'hello' || m.type === 'here') game.mate.at(m)
     if (m.type === 'hello') here('here')
-    if (m.type === 'go') game.mate.go(m.from, m.to)
-    if (m.type === 'sit') game.mate.sit()
+    if (m.type === 'go') game.mate.go(m.from, m.to, m.p)
+    if (m.type === 'drink' && Object.hasOwn(DRINKS, m.drink)) { hold(m.drink); play('hug'); game.hearts(); toast(`${mateName()} made you ${DRINKS[m.drink].a}.`) }
     if (m.type === 'cheer') game.mate.cheer()
     if (m.type === 'hug') { game.hearts(); game.mate.hearts(); play('hug'); toast(`${mateName()} gave you a hug!`) }
   })

@@ -460,6 +460,8 @@ model IslandState {
   revealedAt DateTime?
   // Who else lives there: { kid, cat, memory }. Each is optional.
   family     Json      @default("{}")
+  // Colours chosen for inside the house.
+  home       Json      @default("{}")
 }
 
 model IslandPlayer {
@@ -509,7 +511,7 @@ model IslandMail {
   coupleId  String
   couple    Couple   @relation(fields: [coupleId], references: [id], onDelete: Cascade)
   recipient String   // role
-  kind      String   // "note" | "hug"
+  kind      String   // "note" | "hug" | "drink"
   body      String   @default("")
   createdAt DateTime @default(now())
 

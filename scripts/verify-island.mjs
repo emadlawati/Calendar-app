@@ -101,6 +101,8 @@ try {
   s = (await isle(A.him)).body;
   check("three quick taps buy one scarf", buys.filter((r) => r.status === 200).length === 1 && s.players.a.pearls === 50, s.players.a);
   check("and it is worn", s.players.a.equipped.body === "scarf");
+  const shop = s.items.map((i) => i.special);
+  check("the one-of-a-kind outfits come first", shop[0] === true && shop.lastIndexOf(true) < shop.indexOf(false) && s.items[0].id === "namihat", s.items.slice(0, 3));
   check("too expensive is refused, and not given", (await isle(A.him, "buy", { item: "crown" })).status === 400 && !(await isle(A.him)).body.players.a.owned.includes("crown"));
   check("taking it off works", !(await isle(A.him, "wear", { item: "scarf" })).body.players.a.equipped.body);
   check("wearing what you do not own is refused", (await isle(A.him, "wear", { item: "bee" })).status === 400);
@@ -126,11 +128,22 @@ try {
   s = (await isle(A.him)).body;
   check("the cat's gift comes once a day", s.players.a.pearls === before + 5 && s.gift === false, [before, s.players.a.pearls]);
 
+  section("The house and the coffee bar");
+  const rooms = { wall: "sage", floor: "walnut", sofa: "navy", rug: "sand", light: "warm" };
+  s = (await isle(A.him, "home", rooms)).body;
+  check("the house keeps its colours", JSON.stringify(Object.entries(s.home).sort()) === JSON.stringify(Object.entries(rooms).sort()), s.home);
+  check("a made-up colour is refused, and changes nothing", (await isle(A.him, "home", { ...rooms, wall: "url(x)" })).status === 400 && (await isle(A.him)).body.home.wall === "sage");
+  check("redecorating leaves the family alone", (await isle(A.him)).body.family.kid.name === "Kid");
+  check("another family's house is untouched", JSON.stringify((await isle(C.him)).body.home) === "{}");
+  check("a drink can be sent", (await isle(A.him, "mail", { kind: "drink", body: "karak" })).status === 200);
+  check("but only from the menu", (await isle(A.him, "mail", { kind: "drink", body: "constructor" })).status === 400);
+  check("before the reveal the house is a 404 for her", (await isle(A.her, "home", rooms)).status === 404);
+
   section("The reveal");
   await p.islandState.update({ where: { coupleId: A.id }, data: { revealedAt: new Date() } });
   s = (await isle(A.her)).body;
   check("now she can open it", (await http(A.her, "GET", "/island")).status === 200 && s.me === "b");
-  check("his note was waiting", s.unread === 1 && s.mail[0].body === "Welcome", s.mail);
+  check("his note and his karak were waiting", s.unread === 2 && s.mail[0].body === "karak" && s.mail[1].body === "Welcome", s.mail);
   check("and so was everything finished since it opened", s.parcel.length === 5, s.parcel);
 
   section("Families stay apart");

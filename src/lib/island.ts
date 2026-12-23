@@ -15,19 +15,44 @@ import type { User } from "./types";
 export const REWARD = { pearls: 20, stars: 2 };
 
 const SPECIES = ["cat", "bunny", "bear", "fox"];
-const COLORS = ["cream", "ginger", "smoke", "night", "cocoa", "pink", "sky", "lilac", "mint"];
+const COLORS = ["cream", "ginger", "smoke", "night", "cocoa", "bark", "pink", "sky", "lilac", "mint"];
 const LOOK = {
-  pattern: ["plain", "tabby", "tuxedo", "calico", "points"],
-  eyes: ["dark", "amber", "green", "blue"],
+  pattern: ["plain", "tabby", "wild", "tuxedo", "calico", "points"],
+  eyes: ["dark", "amber", "green", "moss", "blue"],
   ears: ["up", "folded"],
 };
 /** What the little one may always wear, whether or not anyone has bought it. */
 const KID_OWN = ["bow", "strawberry"];
-/** She may borrow the rest of what they own, but not a hot coffee. */
-const kidWardrobe = (owned: string[]) => [...new Set([...KID_OWN, ...owned])].filter((i) => i !== "latte");
+/** She may borrow the rest of what they own, but not hot coffee. */
+const kidWardrobe = (owned: string[]) => [...new Set([...KID_OWN, ...owned])].filter((i) => i !== "latte" && i !== "dallah");
 const GIFT_PEARLS = 5;
+/** Colours for the house. The same names are in island/src/places.js. */
+const HOME: Record<string, string[]> = {
+  wall: ["cream", "blush", "sky", "sage", "lilac", "clay"],
+  floor: ["oak", "walnut", "white", "slate"],
+  sofa: ["rose", "navy", "sage", "cream", "mustard"],
+  rug: ["pink", "blue", "sand", "green", "plum"],
+  light: ["day", "warm", "rosy", "stars"],
+};
+const DRINKS: Record<string, string> = { latte: "a hot Spanish latte", v60: "a V60", matcha: "a matcha", karak: "a karak" };
 
-export const ITEMS = ([
+/** Made for this family: the shop shows these first. */
+const SPECIAL = ([
+  ["namihat", "Nami on your head", "hat", 90], ["cakehat", "San Sebastian hat", "hat", 70],
+  ["moonhalo", "Moon and stars", "hat", 95], ["guardhat", "Royal guard hat", "hat", 75],
+  ["palmhat", "Date palm hat", "hat", 65], ["rosecrown", "Mountain rose crown", "hat", 80],
+  ["bisht", "Bisht and khanjar", "body", 120], ["goldgown", "Golden Omani gown", "body", 120],
+  ["starry", "Starry night gown", "body", 130], ["sunset", "Muscat sunset dress", "body", 110],
+  ["wadidress", "Wadi water dress", "body", 100], ["guardcoat", "Royal guard coat", "body", 90],
+  ["redbus", "Red bus costume", "body", 85], ["cupsuit", "Coffee cup costume", "body", 75],
+  ["butterfly", "Butterfly wings", "back", 100], ["raincloud", "Little rain cloud", "back", 85],
+  ["moonstring", "Moon on a string", "back", 80], ["dallah", "Dallah and finjan", "back", 55],
+  ["cakeslice", "Strawberry cake", "back", 40], ["camera", "Travel camera", "back", 50],
+] as const);
+/** These were theirs from the start, so they stand with the new ones. */
+const OURS = ["kumma", "massar", "lihaf", "gradcap", "dishdasha", "omani", "abaya", "gradgown", "trench", "latte", "umbrella"];
+
+const EVERYDAY = ([
   ["bow", "Ribbon bow", "hat", 15], ["daisy", "Daisy crown", "hat", 30],
   ["straw", "Straw hat", "hat", 30], ["beret", "Strawberry beret", "hat", 45],
   ["sailorhat", "Sailor cap", "hat", 45], ["frog", "Frog hood", "hat", 60],
@@ -49,7 +74,11 @@ export const ITEMS = ([
   ["satchel", "Leaf satchel", "back", 25], ["balloon", "Heart balloon", "back", 35],
   ["cape", "Hero cape", "back", 55], ["bee", "Bee wings", "back", 70],
   ["fairy", "Fairy wings", "back", 90], ["angel", "Cloud wings", "back", 120],
-] as const).map(([id, name, slot, price]) => ({ id, name, slot, price }));
+] as const);
+
+export const ITEMS = [...SPECIAL, ...EVERYDAY]
+  .map(([id, name, slot, price], i) => ({ id, name, slot, price, special: i < SPECIAL.length || OURS.includes(id) }))
+  .sort((a, b) => Number(b.special) - Number(a.special));
 
 /** Something the player can read and act on, as opposed to a fault. */
 export class IslandError extends Error {}
@@ -170,6 +199,7 @@ export async function islandState(role: User) {
     }])),
     shells: me.shellsDay === today ? me.shells : [],
     family: state.family,
+    home: state.home,
     gift: !!(state.family as Family).cat && me.giftDay !== today,
     tasks: tasks.map((t) => ({
       id: t.id, title: t.title, list: listOf(t.personTag), tag: t.personTag,
@@ -233,6 +263,16 @@ export async function islandAct(role: User, action: string, data: Record<string,
         });
       });
 
+    case "home": {
+      const home: Record<string, string> = {};
+      for (const [part, allowed] of Object.entries(HOME)) {
+        if (!allowed.includes(text(part))) throw new IslandError("Pick one of the colours shown.");
+        home[part] = text(part);
+      }
+      await prisma.islandState.updateMany({ data: { home } });
+      return;
+    }
+
     case "gift": {
       const today = muscatDay();
       const { family } = await prisma.islandState.findFirstOrThrow({ select: { family: true } });
@@ -295,8 +335,9 @@ export async function islandAct(role: User, action: string, data: Record<string,
 
     case "mail": {
       const kind = text("kind"), body = text("body").slice(0, 280);
-      if (kind !== "note" && kind !== "hug") throw new IslandError("Unknown kind of mail.");
+      if (kind !== "note" && kind !== "hug" && kind !== "drink") throw new IslandError("Unknown kind of mail.");
       if (kind === "note" && !body) throw new IslandError("Write something first.");
+      if (kind === "drink" && !Object.hasOwn(DRINKS, body)) throw new IslandError("That is not on the menu.");
       const partner = other(role);
       // coupleId is filled in by the scoped client.
       await prisma.islandMail.create({ data: { coupleId: "", recipient: partner, kind, body } });
@@ -323,8 +364,8 @@ async function tellPartner(role: User, partner: User, kind: string, body: string
   const from = await prisma.islandPlayer.findFirst({ where: { role }, select: { name: true } });
   const name = from?.name ?? "Your partner";
   await pushAndReport([partner], {
-    title: kind === "hug" ? `🤗 ${name} sent you a hug` : `💌 A note from ${name}`,
-    body: kind === "hug" ? "It's waiting on your island." : body,
+    title: kind === "hug" ? `🤗 ${name} sent you a hug` : kind === "drink" ? `☕ ${name} made you ${DRINKS[body]}` : `💌 A note from ${name}`,
+    body: kind !== "note" ? "It's waiting on your island." : body,
     url: `${process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000"}/island`,
   });
 }

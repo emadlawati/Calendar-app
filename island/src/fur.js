@@ -9,7 +9,7 @@ const near = (x, y, z, c, r) => { // a soft-edged patch around a direction, a li
 }
 const bar = (v, w) => 1 - S(Math.abs(v), w, w + .035)
 const stripes = (v, w = .25) => S(Math.sin(v), w, w + .3)
-const GINGER = '#f0a565', CHAR = '#5b5060', WHITE = '#fffdfa'
+const BARK = '#3a3334', BUFF = '#cdbda3', GINGER = '#f0a565', CHAR = '#5b5060', WHITE = '#fffdfa'
 
 // Each returns layers of [colour, (x, y, z) => how strongly], painted in order. +z is the front.
 const PATTERNS = {
@@ -20,6 +20,17 @@ const PATTERNS = {
     body: [[dark, (x, y, z) => stripes(y * 12 + 1) * (1 - S(z, .35, .6))]],
     side: [[dark, (x, y, z) => stripes(z * 12 + 1) * S(y, -.35, -.05)]],
     limb: [[dark, (x, y) => stripes(y * 7 + 1)]], ear: null, tail: dark,
+  }),
+  // A dark back, close black stripes, and a warm pale front: a wild tabby.
+  wild: () => ({
+    head: [[BUFF, (x, y, z) => Math.max(near(x, y, z, [0, -.55, .85], .62), near(x, y, z, [.8, -.5, .2], .5) * .8, near(x, y, z, [-.8, -.5, .2], .5) * .8)],
+      [BARK, (x, y, z) => Math.max(...[0, .15, -.15, .31, -.31].map(c => bar(x - c * (1.6 - y), .03))) * S(y, .3, .4) * S(z, -.05, .1)],
+      [BARK, (x, y, z) => S(y, .6, .8) * (1 - S(z, .05, .35))],
+      [BARK, (x, y, z) => stripes(y * 24 + 1 + Math.abs(x), .4) * S(Math.abs(x), .62, .74) * S(y, -.5, -.35) * (1 - S(y, .15, .3)) * S(z, -.2, 0)],
+      [BARK, (x, y, z) => stripes(y * 15) * (1 - S(z, -.3, -.1))]],
+    body: [[BUFF, (x, y, z) => near(x, y, z, [0, -.1, 1], .75)], [BARK, (x, y, z) => stripes(y * 17 + 1) * (1 - S(z, .35, .6))]],
+    side: [[BUFF, (x, y) => 1 - S(y, -.65, -.3)], [BARK, (x, y, z) => stripes(z * 19 + y * 2.5 + 1 + .5 * Math.sin(y * 6), .05) * S(y, -.5, -.2)], [BARK, (x, y) => S(y, .62, .84)]],
+    limb: [[BARK, (x, y) => stripes(y * 10 + 1)]], ear: [BARK, BARK], tail: '#4a4240',
   }),
   tuxedo: () => ({
     head: [[WHITE, (x, y, z) => Math.max(near(x, y, z, [0, -.5, .85], .52), bar(x, .07 + Math.max(0, .1 - y) * .4) * S(z, .3, .5) * (1 - S(y, .5, .7)))]],

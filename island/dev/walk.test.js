@@ -13,3 +13,19 @@ test('the seats and favourite places can be reached', async () => {
   W.setStars(99); const { YAMI, SPOTS } = await import('../src/family.js'); W.addSpot('memory', YAMI.x, YAMI.z, .72)
   for (const to of [...YAMI.seat, YAMI.small, ...SPOTS.map(s => s.from || [s.x, s.z])]) { const w = walk(spots.start, to), d = Math.hypot(w.x - to[0], w.z - to[1]); assert.ok(d < .15, `${to} stopped ${d.toFixed(2)} away`) }
 })
+
+const { installPlaces } = await import('../src/places.js')
+const stage = new THREE.Scene(), V = makeWorld(stage); V.setStars(99); V.addSpot('memory', -99, -99, .1); installPlaces(stage, V)
+const stroll = (from, to) => { const w = { x: from[0], z: from[1], path: V.route(from, to) }; for (let i = 0; i < 2400 && V.advance(w, 1 / 60) !== 'arrived'; i++); return Math.hypot(w.x - to[0], w.z - to[1]) }
+for (const id of ['isle', ...V.placeIds]) test(`everything can be reached: ${id}`, () => {
+  const start = V.go(id), bad = []
+  for (const [key, s] of Object.entries(V.seats)) if (s.place === id) for (const [i, to] of [...(s.from || s.at), s.kid].entries()) { const d = stroll(start, to); if (d > .3) bad.push(`${key} ${i} by ${d.toFixed(2)}`) }
+  for (const h of V.hits) {
+    const u = h.userData; if ((u.place || 'isle') !== id || u.kind === 'seat' || (id === 'isle' && !u.to)) continue
+    const l = Math.hypot(start[0] - u.x, start[1] - u.z) || 1, g = u.gap || (u.kind === 'tree' ? 1.2 : 1), to = u.to || [u.x + (start[0] - u.x) / l * g, u.z + (start[1] - u.z) / l * g]
+    const w = { x: start[0], z: start[1], path: V.route(start, to) }; for (let i = 0; i < 2400 && V.advance(w, 1 / 60) !== 'arrived'; i++);
+    if (Math.hypot(w.x - u.x, w.z - u.z) > 4.2 || (u.to && Math.hypot(w.x - to[0], w.z - to[1]) > .6)) bad.push(`${u.kind} at ${u.x},${u.z} ended ${w.x.toFixed(1)},${w.z.toFixed(1)}`)
+  }
+  V.go('isle'); assert.deepEqual(bad, [])
+})
+test('the way in is never blocked', () => { for (const id of V.placeIds) { const s = V.go(id); assert.ok(V.free ? V.free(...s) : V.walkable(...s), id) } V.go('isle') })

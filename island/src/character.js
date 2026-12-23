@@ -1,15 +1,16 @@
 import * as THREE from 'three'
 import { G, add, group, mat, glow } from './kit.js'
 import { coat } from './fur.js'
+import { special } from './special.js'
 export const COLORS = {
   // main, soft, deep
-  cream: ['#fff4e3', '#ffd9c7', '#f2a7a0'], ginger: ['#f7bb84', '#fff1df', '#e58d63'], cocoa: ['#b98a6c', '#f3dcc6', '#8a5c43'],
+  cream: ['#fff4e3', '#ffd9c7', '#f2a7a0'], ginger: ['#f7bb84', '#fff1df', '#e58d63'], cocoa: ['#b98a6c', '#f3dcc6', '#8a5c43'], bark: ['#958975', '#f1e6d6', '#e3bcae'],
   smoke: ['#bcc2cf', '#eff1f6', '#8b92a6'], night: ['#4d4759', '#645d72', '#8f82a0'],
   pink: ['#ffc9da', '#fff0f4', '#ee7fa4'], sky: ['#bfe2fa', '#f4fbff', '#7db9e8'], lilac: ['#dccbf7', '#f8f2ff', '#aa8be0'], mint: ['#c3edd9', '#f3fff9', '#73c7a3'],
 }
 export const LOOKS = {
-  pattern: { plain: 'Plain', tabby: 'Stripes', tuxedo: 'Tuxedo', calico: 'Patches', points: 'Siamese' },
-  eyes: { dark: '#4a3040', amber: '#f4b63a', green: '#86cb6c', blue: '#6cb8f0' },
+  pattern: { plain: 'Plain', tabby: 'Stripes', wild: 'Wild tabby', tuxedo: 'Tuxedo', calico: 'Patches', points: 'Siamese' },
+  eyes: { dark: '#4a3040', amber: '#f4b63a', green: '#86cb6c', moss: '#b3b878', blue: '#6cb8f0' },
   ears: { up: 'Pointy ears', folded: 'Folded ears' },
 }
 export const SPECIES = { cat: 'Cat', bunny: 'Bunny', bear: 'Bear', fox: 'Fox' }
@@ -99,6 +100,9 @@ Object.assign(WEAR, {
   apron: (g, p) => { top(p, '#fff8ec'); add(p.body, G.lathe([[.375, .56], [.385, .4], [.42, .2]]), '#8a5c43', [0, 0, 0], [1, 1, .97], [0, 0, 0], { side: 2 }); add(p.body, G.box(.34, .22, .05, .04), '#8a5c43', [0, .6, .31], 1, [-.2, 0, 0]); for (const s of [-1, 1]) add(p.body, G.box(.04, .2, .02, .01), '#6d4632', [s * .14, .74, .22], 1, [-.8, 0, s * .1])
     add(p.body, G.cyl(.05, .036, .075, 14), '#fff4e3', [0, .6, .345]); add(p.body, G.ring(.025, .009), '#fff4e3', [.058, .6, .345]); add(p.body, G.heart(), '#f7a8bd', [0, .3, .405], .05) },
   latte: (g, p) => { const c = group(p.arms[1], [.02, -.3, .13]); c.userData.held = 1; add(c, G.cyl(.095, .07, .19, 18), '#fffaf2'); add(c, G.cyl(.09, .09, .02, 18), '#c08a5a', [0, .092, 0]); add(c, G.heart(), '#fff4e3', [0, .104, 0], .042, [-Math.PI / 2, 0, 0]); add(c, G.cyl(.092, .08, .07, 18), '#b98a6c', [0, -.01, 0], 1.03) },
+  v60: (g, p) => { const c = group(p.arms[1], [.02, -.3, .13]); c.userData.held = 1; add(c, G.cyl(.085, .075, .15, 18), '#7a4a33'); add(c, G.cyl(.09, .09, .03, 18), '#fffaf2', [0, .08, 0]); add(c, G.cyl(.08, .08, .035, 18), '#5a3425', [0, .083, 0]); add(c, G.ring(.045, .015), '#fffaf2', [.1, 0, 0]) },
+  matcha: (g, p) => { const c = group(p.arms[1], [.02, -.3, .13]); c.userData.held = 1; add(c, G.lathe([[.125, .15], [.12, .05], [.06, 0]]), '#6d9b6a', [0, -.05, 0], 1, [0, 0, 0], { side: 2 }); add(c, G.cyl(.115, .11, .02, 18), '#b5d97c', [0, .08, 0]) },
+  karak: (g, p) => { const c = group(p.arms[1], [.02, -.3, .13]); c.userData.held = 1; add(c, G.cyl(.08, .06, .17, 16), '#d99a5b'); add(c, G.cyl(.083, .082, .03, 16), '#fff3df', [0, .09, 0]); add(c, G.cyl(.065, .065, .035, 16), '#e6b078', [0, .093, 0]) },
   book: (g, p) => { const b = group(p.arms[1], [.02, -.27, .15]); b.userData.held = 1; b.rotation.y = -.4; add(b, G.box(.26, .34, .035, .02), '#3f8f88', [0, .04, .035]); add(b, G.box(.23, .31, .05, .01), '#fffaf0', [.01, .04, 0]); add(b, G.box(.26, .34, .02, .02), '#3f8f88', [0, .04, -.035]); add(b, G.star(), '#ffd05c', [0, .06, .058], .055) },
   umbrella: (g, p) => { const u = group(p.body, [.46, .42, .1]); u.rotation.z = .1; add(u, G.cyl(.018, .018, 1.55, 8), '#8a5c43', [0, .72, 0]); add(u, G.ring(.06, .018, Math.PI), '#8a5c43', [-.06, -.05, 0], 1, [0, 0, Math.PI])
     for (let i = 0; i < 8; i++) add(u, new THREE.SphereGeometry(.8, 6, 8, i * Math.PI / 4, Math.PI / 4, 0, 1.12), i % 2 ? '#e2425f' : '#ffffff', [0, .72, 0], 1, [0, 0, 0], { side: 2 }); add(u, G.ball(), '#8a5c43', [0, 1.54, 0], .035); u.userData.sway = true; p.sway.push(u) },
@@ -108,6 +112,10 @@ const sleeves = (p, c, r = .115) => p.arms.forEach(a => add(a, G.ball(), c, [0, 
 const skirt = (p, c, r, y = .22) => add(p.body, G.lathe([[.3, .54], [.36, .46], [(r + .36) / 2, (y + .46) / 2 - .02], [r, y], [r - .05, y]]), c, [0, 0, 0], 1, [0, 0, 0], { side: 2 })
 const bowtie = (p, c) => { for (const s of [-1, 1]) add(p.body, G.ball(), c, [s * .08, .61, .34], [.09, .065, .04], [0, 0, s * .4]); add(p.body, G.ball(), c, [0, .61, .36], .04) }
 const wings = (p, c, parts, dot) => { for (const s of [-1, 1]) { const w = group(p.body, [s * .06, 0, -.33]); for (const [x, y, a, b, r] of parts) { add(w, G.ball(), mat(c, { transparent: true, opacity: .85 }), [s * x, y, 0], [a, b, .03], [0, 0, s * r]); if (dot) add(w, G.ball(), dot, [s * x * 1.15, y * 1.04, -.02], .06) } w.userData.flap = s; p.sway.push(w) } }
+
+/** What the family cat looks like now, for the little one that rides on a hat. */
+export const PAL = { color: 'bark', look: { pattern: 'wild', eyes: 'moss' } }
+Object.assign(WEAR, special({ robe, collar, hem, cuffs, top, sleeves, pet: () => { const c = makePet(); c.phase = 0; c.dress(PAL); return c } }))
 
 function eyes(h, style = 'dark', dim, [x, y, z], turn, k = 1) {
   if (dim && style === 'dark') style = 'amber' // dark eyes would vanish on dark fur
@@ -131,13 +139,16 @@ function catEar(h, s, at, color, inner, folded, k = 1) {
 export function makePet() {
   const root = new THREE.Group(), p = { root, phase: Math.random() * 9 }
   let look = ''
-  p.dress = ({ color = 'cream', look: L = {}, collar: bell }) => {
-    const key = JSON.stringify([color, L, bell]); if (key === look) return; look = key
+  p.dress = ({ color = 'cream', look: L = {}, collar: bell, missing }) => {
+    const key = JSON.stringify([color, L, bell, missing]); if (key === look) return; look = key
     root.clear()
     const [main, soft, deep] = COLORS[color] || COLORS.cream, fur = coat(color, main, L.pattern), dim = color === 'night'
     p.rig = group(root); p.body = group(p.rig, [0, .34, 0])
     add(p.body, G.ball(), fur.side, [0, 0, -.02], [.215, .2, .35])
     p.legs = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([x, z]) => { const l = group(p.rig, [x * .115, .27, z * .2]); add(l, G.ball(), fur.limb, [0, -.12, 0], [.068, .155, .075]); add(l, G.ball(), fur.white ? '#fffdfa' : main, [0, -.23, .025], [.07, .04, .085]); return l })
+    // A cat's own left is +x here. The shoulder heals smooth, and the other front leg stands nearer the middle.
+    p.tripod = missing === 'frontLeft'
+    if (p.tripod) { p.legs[1].clear(); add(p.body, G.ball(), main, [.1, -.01, .185], [.09, .1, .105]) }
     const h = p.head = group(p.rig, [0, .6, .34])
     add(h, G.ball(), fur.head, [0, 0, 0], [.285, .245, .245])
     p.eyes = eyes(h, L.eyes, dim, [.11, .0, .215], .42, .62)
@@ -155,10 +166,11 @@ export function makePet() {
     if (!p.rig) return
     const w = t * 10 + p.phase, i = t * 1.6 + p.phase, walk = mode === 'walk', k = Math.min(1, dt * 6), sleep = mode === 'sleep'
     sit += ((mode === 'sit') - sit) * k; low += ((mode === 'loaf' || sleep) - low) * k
-    p.rig.position.y = walk ? Math.abs(Math.sin(w)) * .025 : -low * .17
+    p.rig.position.y = walk ? p.tripod ? Math.max(0, Math.sin(w)) * .07 : Math.abs(Math.sin(w)) * .025 : -low * .17
+    p.rig.rotation.x = p.tripod && walk ? Math.cos(w) * .07 : 0
     p.body.rotation.x = -sit * .75; p.body.position.set(0, .34 - sit * .05, -sit * .04); p.body.scale.set(1 + low * .12, 1 + Math.sin(i) * .02, 1)
     p.head.position.set(0, .6 + sit * .1 - (sleep ? .16 * low : .02 * low) + Math.sin(i) * .006, .34 - sit * .14); p.head.rotation.set(sleep ? .35 * low : 0, mode === 'sit' ? Math.sin(t * .5 + p.phase) * .35 : 0, 0)
-    p.legs.forEach((l, n) => { const back = n > 1; l.rotation.x = walk ? Math.sin(w + (n % 3 ? Math.PI : 0)) * .55 : back ? -sit * 1.1 : 0; l.scale.y = 1 - low * .75; l.position.set((n % 2 ? 1 : -1) * .115, .27 - (back ? sit * .1 : 0) + low * .03, (back ? -.2 : .2) + (back ? sit * .1 : 0)) })
+    p.legs.forEach((l, n) => { const back = n > 1; l.rotation.x = walk ? p.tripod ? Math.sin(w + (back ? Math.PI + (n - 2) * .5 : 0)) * .6 : Math.sin(w + (n % 3 ? Math.PI : 0)) * .55 : back ? -sit * 1.1 : 0; l.scale.y = 1 - low * .75; l.position.set(p.tripod && n === 0 ? -.05 : (n % 2 ? 1 : -1) * .115, .27 - (back ? sit * .1 : 0) + low * .03, (back ? -.2 : .2) + (back ? sit * .1 : 0)) })
     p.links.forEach((l, n) => { l.rotation.x = n ? -.18 * (1 - low) + .22 * sit : -.5 - .75 * sit - 1.02 * low; l.rotation.z = (n ? .12 : .1) * (1 - low * .6) * Math.sin(t * (walk ? 4 : 1.5) - n * .6) + low * (n ? .5 : .75) })
     const slow = Math.sin(t * .55 + p.phase), blink = sleep ? .08 : slow > .93 ? 1 - Math.min(.92, (slow - .93) * 26) : 1 // cats blink slowly at people they love
     p.eyes.forEach(e => { e.scale.y = .62 * blink })
@@ -171,7 +183,7 @@ export function makeCharacter() {
   const root = new THREE.Group(), p = { root, sway: [], phase: Math.random() * 9 }
   let look = ''
   p.dress = ({ species = 'cat', color = 'cream', look: L = {}, equipped = {}, small = false }) => {
-    const key = JSON.stringify([species, color, L, equipped, small])
+    const key = JSON.stringify([species, color, L, equipped, small, equipped.hat === 'namihat' && PAL])
     if (key === look) return; look = key
     root.clear(); p.sway = []
     const [main, soft, deep] = COLORS[color] || COLORS.cream, fur = coat(color, main, L.pattern), dim = color === 'night'

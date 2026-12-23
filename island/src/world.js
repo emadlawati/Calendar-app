@@ -19,7 +19,7 @@ const LANDS = [
   { id: 'windmill', c: [-21, -3], r: 5.6, ph: .4 }, { id: 'lighthouse', c: [9.5, -20], r: 4.8, ph: 3.1 },
 ]
 const edge = (l, a) => l.r * (1 + .045 * Math.sin(3 * a + l.ph) + .03 * Math.sin(5 * a + l.ph * 2))
-const ratio = (l, x, z) => { const dx = x - l.c[0], dz = z - l.c[1]; return Math.hypot(dx, dz) / edge(l, Math.atan2(dz, dx)) }
+export const ratio = (l, x, z) => { const dx = x - l.c[0], dz = z - l.c[1]; return Math.hypot(dx, dz) / edge(l, Math.atan2(dz, dx)) }
 const bridges = {}
 for (const l of LANDS.slice(1)) {
   const a = Math.atan2(l.c[1], l.c[0]), d = Math.hypot(...l.c), u = [Math.cos(a), Math.sin(a)]
@@ -33,7 +33,7 @@ const onBridge = (b, x, z) => {
 }
 const BLOSSOM = [['#ffb7d0', '#ffcade', '#f79fbe'], ['#d9bff6', '#e8d6fb', '#c4a3ec'], ['#a9e0b8', '#c3ecc9', '#8fd2a4'], ['#ffd2ae', '#ffe2c7', '#f9bd90']]
 
-function tree(parent, x, z, kind, s, rand) {
+export function tree(parent, x, z, kind, s, rand) {
   const g = group(parent, [x, 0, z], rand() * 6, s), [a, b, c] = BLOSSOM[kind]
   add(g, G.cyl(.16, .27, 1.3, 10), '#b58468', [0, .6, 0])
   for (const [px, py, pz, r, col] of [[0, 2.05, 0, 1.05, a], [.65, 1.65, .2, .68, c], [-.62, 1.7, .25, .72, b], [.05, 1.6, -.6, .7, c], [.15, 2.75, .1, .66, b], [.1, 1.6, .65, .6, a]])
@@ -41,7 +41,7 @@ function tree(parent, x, z, kind, s, rand) {
   for (let i = 0; i < 9; i++) { const t = rand() * 6.28, y = 1.5 + rand() * 1.2; add(g, G.ball(), '#ffffff', [Math.cos(t) * .98, y, Math.sin(t) * .98], .06) }
   return g
 }
-const flower = (g, x, z, col, s = 1, y = 0) => {
+export const flower = (g, x, z, col, s = 1, y = 0) => {
   add(g, G.cyl(.02, .025, .34, 6), '#79bf7a', [x, y + .16 * s, z], s)
   for (let i = 0; i < 5; i++) add(g, G.ball(), col, [x + Math.cos(i * 1.257) * .085 * s, y + .36 * s, z + Math.sin(i * 1.257) * .085 * s], [.07 * s, .05 * s, .07 * s])
   add(g, G.ball(), '#ffd95e', [x, y + .39 * s, z], .05 * s)
@@ -50,14 +50,15 @@ const tulip = (g, x, z, col, y = 0) => {
   add(g, G.cyl(.02, .025, .36, 6), '#79bf7a', [x, y + .18, z]); add(g, G.ball(), col, [x, y + .42, z], [.095, .13, .095])
   add(g, G.ball(), '#8fd08b', [x + .07, y + .16, z], [.03, .13, .05], [0, 0, -.45])
 }
-const palm = (g, x, z, s, ry) => {
+export const palm = (g, x, z, s, ry) => {
   const p = group(g, [x, 0, z], ry, s)
   for (let i = 0; i < 7; i++) add(p, G.cyl(.13, .17, .42, 9), i % 2 ? '#c99a78' : '#d7ab88', [i * i * .018, .2 + i * .37, 0], 1, [0, 0, -i * .045])
   for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283; add(p, G.ball(), i % 2 ? '#8ad0a0' : '#a5deb0', [.7 + Math.cos(a) * .72, 2.6, Math.sin(a) * .72], [.82, .06, .23], [0, -a, -.38]) }
   for (let i = 0; i < 3; i++) add(p, G.ball(), '#b07d5f', [.7 + Math.cos(i * 2) * .17, 2.45, Math.sin(i * 2) * .17], .13)
 }
-function landMesh(l) {
+export function landMesh(l, top = []) {
   const bands = [[0, 0, '#b9e8a8'], [.35, 0, '#aee3a2'], [.62, 0, '#a5dd9b'], [.775, 0, '#9ad694'], [.79, -.03, '#8bcb8a'], [.8, -.16, '#83bd80'], [.802, -.17, '#fbe9c4'], [.93, -.25, '#f8e1b4'], [1, -.46, '#f2d6a5'], [1.12, -1, '#e8c795'], [1.2, -1.7, '#dcb783']]
+  top.forEach((c, i) => { bands[i][2] = c })
   const N = 96, pos = [], col = [], idx = [], c = new THREE.Color()
   for (const [r, y, hex] of bands) for (let i = 0; i <= N; i++) {
     const a = i / N * Math.PI * 2, R = edge(l, a) * r
@@ -81,8 +82,9 @@ function bridge(parent, b) {
   return bake(g)
 }
 
-export function makeWorld(scene) {
-  const W = { solids: [], hits: [], anim: [], open: new Set(), night: 0, shells: [] }
+export function makeWorld(stage) {
+  const scene = group(stage) // everything on the island itself; hidden while somewhere else
+  const W = { isle: scene, solids: [], hits: [], anim: [], open: new Set(), night: 0, shells: [] }
   const rand = rng(77)
   const hit = (kind, x, y, z, r, data = {}) => {
     const m = new THREE.Mesh(G.ball(), new THREE.MeshBasicMaterial())
@@ -91,12 +93,13 @@ export function makeWorld(scene) {
   }
   const solid = (x, z, r, zone) => W.solids.push({ x, z, r, zone })
 
+  W.hit = hit; W.solid = solid
   // A place that appears once and is always open
   W.addSpot = (kind, x, z, r) => { W.open.add(kind); solid(x, z, r, kind); hit(kind, x, .5, z, r * 1.5, { zone: kind }) }
 
   // Sky
   const skyU = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, stars: { value: 0 } }
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(95, 24, 16), new THREE.ShaderMaterial({
+  stage.add(new THREE.Mesh(new THREE.SphereGeometry(95, 24, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms: skyU,
     vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `varying vec3 p;uniform vec3 top,low;uniform float stars;
@@ -127,19 +130,19 @@ export function makeWorld(scene) {
         #include <colorspace_fragment>
       }`,
   }))
-  sea.position.y = -.42; scene.add(sea)
+  sea.position.y = -.42; stage.add(sea)
 
   // Light
   const hemi = new THREE.HemisphereLight('#ffffff', '#ffe0ea', 1.6), sun = new THREE.DirectionalLight('#fff3dd', 2)
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0008; sun.shadow.normalBias = .09; sun.shadow.radius = 5
   Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 60 })
-  scene.add(hemi, sun, sun.target); scene.fog = new THREE.Fog('#fff', 34, 85)
+  stage.add(hemi, sun, sun.target); stage.fog = new THREE.Fog('#fff', 34, 85)
 
   // Main island
   scene.add(landMesh(LANDS[0]))
   const base = group(scene)
   for (let i = 0; i < 13; i++) add(base, G.cyl(.5, .54, .08, 12), i % 2 ? '#fff1e2' : '#ffe6d4', [Math.sin(i * .8) * .42, .01, -2.5 + i * .95], [1, 1, .78], [0, i, 0])
-  for (const [x, z, k, s] of [[-9.9, 1, 0, 1.1], [-8.9, 5.6, 1, 1], [-3.6, 8.7, 0, .85], [9.6, -1.8, 1, 1.1], [9.3, 6.2, 0, 1.05], [4.2, 8.6, 2, .85], [-3.9, -9.3, 2, 1.15], [3.6, -9.4, 0, 1.25], [.2, -10, 1, 1.2], [-9, -6.3, 3, .95]]) {
+  for (const [x, z, k, s] of [[-9.9, 1, 0, 1.1], [-8.9, 5.6, 1, 1], [-7.3, 7.7, 0, .85], [9.6, -1.8, 1, 1.1], [9.3, 6.2, 0, 1.05], [4.2, 8.6, 2, .85], [-3.9, -9.3, 2, 1.15], [3.6, -9.4, 0, 1.25], [.2, -10, 1, 1.2], [-9, -6.3, 3, .95]]) {
     tree(base, x, z, k, s, rand); solid(x, z, .55 * s); hit('tree', x, 2 * s, z, 1.25 * s, { color: BLOSSOM[k][0], h: 2.3 * s })
   }
   for (let i = 0; i < 70; i++) {
@@ -220,6 +223,7 @@ export function makeWorld(scene) {
   W.anim.push(t => Object.values(mist).forEach((m, i) => { m.position.y = .2 + Math.sin(t * .6 + i * 2) * .18 }))
 
   const bulbs = []
+  W.showLights = v => bulbs.forEach(b => { b.visible = v }) // they hang right where outfits are tried on
   const bulb = (parent, pos, c, r = .09) => { const m = add(parent, G.ball(), new THREE.MeshBasicMaterial({ color: c }), pos, r); m.castShadow = false; m.userData.c = new THREE.Color(c); bulbs.push(m) }
   const canopy = (g, pos, r, h, n, c1, c2) => { for (let i = 0; i < n; i++) add(g, new THREE.ConeGeometry(r, h, 3, 1, true, i * 2 * Math.PI / n, 2 * Math.PI / n), i % 2 ? c1 : c2, pos, 1, [0, 0, 0], { side: 2 }) }
 
@@ -333,29 +337,34 @@ export function makeWorld(scene) {
         if (animate) { fresh.push(z); built[z.id].userData.born = performance.now() }
       } else if (!on) W.open.delete(z.id)
       if (built[z.id]) built[z.id].visible = on
-      if (i > 0) { mist[z.id].visible = !on; seaU.lands.value[i].z = on ? LANDS[i].r : 0 }
+      if (i > 0) { mist[z.id].visible = !on; if (!W.place) seaU.lands.value[i].z = on ? LANDS[i].r : 0 }
     }
     return fresh
   }
-  W.active = h => h.userData.kind === 'locked' ? !W.open.has(h.userData.zone) : !h.userData.zone || W.open.has(h.userData.zone)
+  W.setSea = P => {
+    sea.visible = !P?.indoor
+    LANDS.forEach((l, i) => { const v = seaU.lands.value[i]; if (P) i ? v.z = 0 : P.land && v.set(0, 0, P.land.r, P.land.ph); else v.set(...l.c, !i || W.open.has(l.id) ? l.r : 0, l.ph) })
+  }
+  W.active = h => (h.userData.place || 'isle') !== (W.at || 'isle') ? false : h.userData.kind === 'locked' ? !W.open.has(h.userData.zone) : !h.userData.zone || W.open.has(h.userData.zone)
 
   // Walking
   const openLands = () => LANDS.filter(l => l.id === 'main' || W.open.has(l.id))
   const bridgeT = (x, z) => { for (const id in bridges) if (W.open.has(id)) { const t = onBridge(bridges[id], x, z); if (t >= 0) return t } return -1 }
   W.height = (x, z) => {
+    if (W.place) return W.place.indoor ? 0 : ratio(W.place.land, x, z) < .795 ? 0 : -.17 - (ratio(W.place.land, x, z) - .8) * .6
     let y = -.3
     for (const l of openLands()) { const r = ratio(l, x, z); if (r < .795) y = 0; else if (r < .97) y = Math.max(y, -.17 - (r - .8) * .6) }
     const t = bridgeT(x, z); return t < 0 ? y : Math.max(y, Math.sin(t * Math.PI) * .75 + .03)
   }
-  W.walkable = (x, z) => openLands().some(l => ratio(l, x, z) < .95) || bridgeT(x, z) >= 0
+  W.walkable = (x, z) => W.place ? W.place.inside(x, z) : openLands().some(l => ratio(l, x, z) < .95) || bridgeT(x, z) >= 0
   // Pathfinding on a half-metre grid, rebuilt only when something new opens
   const X0 = -28, Z0 = -27, NX = 112, NZ = 84, at = i => [X0 + (i % NX) / 2, Z0 + Math.floor(i / NX) / 2]
-  const free = (x, z, pad = .36) => W.walkable(x, z) && !W.solids.some(s => (!s.zone || W.open.has(s.zone)) && Math.hypot(x - s.x, z - s.z) < s.r + pad)
+  const free = (x, z, pad = .36) => W.walkable(x, z) && !(W.place || W).solids.some(s => (!s.zone || W.open.has(s.zone)) && Math.hypot(x - s.x, z - s.z) < s.r + pad)
   let grid, gridFor = null
   const clear = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(d / .2); for (let i = 1; i < n; i++) if (!free(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)) return false; return true }
   W.route = (from, to) => {
     if (free(...to) && clear(from, to)) return [to]
-    const key = [...W.open].join(); if (gridFor !== key) { gridFor = key; grid = Array.from({ length: NX * NZ }, (_, i) => free(...at(i), .42)) }
+    const key = (W.at || '') + [...W.open].join(); if (gridFor !== key) { gridFor = key; grid = Array.from({ length: NX * NZ }, (_, i) => free(...at(i), .42)) }
     let start = -1, near = 9
     for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) { // closest open cell to where we stand
       const cx = Math.round((from[0] - X0) * 2) + dx, cz = Math.round((from[1] - Z0) * 2) + dz, i = cz * NX + cx
@@ -431,13 +440,16 @@ export function makeWorld(scene) {
     col(skyU.top.value, 0); col(skyU.low.value, 1); col(seaU.deep.value, 2); col(seaU.shallow.value, 3); col(seaU.foam.value, 4)
     hemi.intensity = num(5); sun.intensity = num(6); col(sun.color, 7); W.night = num(8)
     hemi.color.set('#ffffff').lerp(tmp.set('#a9b2ff'), W.night * .42); skyU.stars.value = Math.max(0, W.night - .5) * 2
-    scene.fog.color.copy(skyU.low.value); glass.color.set('#bfe6fb').lerp(tmp.set('#ffd98a'), W.night)
+    const M = W.place?.mist; if (M) for (const c of [skyU.top.value, skyU.low.value, seaU.deep.value]) c.lerp(tmp.set(M[0]).lerp(new THREE.Color('#4a5072'), W.night * .8), M[1])
+    if (W.place?.indoor) { const R = W.place.room; skyU.top.value.set(W.place.sky); skyU.low.value.set(W.place.sky); skyU.stars.value = 0; hemi.color.set(R.hemi[0]); hemi.intensity = R.hemi[1]; sun.color.set(R.sun[0]); sun.intensity = R.sun[1] }
+    stage.fog.color.copy(skyU.low.value); glass.color.set('#bfe6fb').lerp(tmp.set('#ffd98a'), W.night)
     cloudMat.color.set('#ffffff').lerp(tmp.set('#8d8fca'), Math.max(0, W.night * 1.6 - .6))
   }
+  W.relight = () => { last = -1 }
   let last = -1
   W.update = (t, dt, focus) => {
     if (Math.floor(t / 20) !== last) { last = Math.floor(t / 20); light() }
-    seaU.t.value = t; for (const f of W.anim) f(t, dt, focus)
+    seaU.t.value = t; for (const f of (W.place || W).anim) f(t, dt, focus)
     sun.target.position.copy(focus); sun.position.set(focus.x + 9, 17, focus.z + 9)
     if (flag.visible) { flag.position.y = 1.9 + Math.sin(t * 3) * .08; flag.rotation.y = t }
     for (const id in built) {

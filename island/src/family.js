@@ -2,7 +2,7 @@
 // Nothing here is saved or sent. What they do follows the clock and where the two
 // players are, so both phones show nearly the same thing.
 import * as THREE from 'three'
-import { makeCharacter, makePet } from './character.js'
+import { makeCharacter, makePet, PAL } from './character.js'
 import { G, add, group, bake } from './kit.js'
 
 // Where the cat likes to be. y: up on something; from: where to stand to reach it.
@@ -17,6 +17,8 @@ export const SPOTS = [
   { x: 6.2, z: 2.9, ry: .3, mode: 'sleep', zone: 'picnic', from: [5.4, 4.2] }, // on the cake blanket
   { x: -4.4, z: -3.2, y: .16, ry: .4, mode: 'sleep', zone: 'garden', from: [-4.2, -1.7] }, // in the tulips
   { x: -.6, z: 9.9, ry: 0, mode: 'sit' }, // watching the sea
+  { place: 'home', x: 3.35, z: -1.5, y: .68, ry: .4, mode: 'sleep', from: [1.7, -1] }, // on the bed
+  { place: 'home', x: -3, z: -2.5, y: .74, ry: .5, mode: 'loaf', from: [-3.4, -1.5] }, // on the arm of the sofa
 ]
 const GIFT_SPOT = { x: -1.55, z: 1.9, ry: .7, mode: 'sit' }
 export const YAMI = { x: 7.5, z: 6.6, seat: [[6.35, 6.95], [8.65, 6.95]], small: [5.3, 7.35] } // a seat on each side, and a little one
@@ -45,7 +47,7 @@ export function makeFamily(scene, world, labels) {
   // The quiet spot
   let glade = null
   const buildGlade = () => {
-    glade = group(scene); const s = group(glade, [YAMI.x, 0, YAMI.z])
+    glade = group(world.isle); const s = group(glade, [YAMI.x, 0, YAMI.z])
     add(s, G.cyl(.62, .66, .1, 28), '#c9b6f5', [0, .05, 0], [1, 1, .85]); add(s, G.cyl(.5, .56, .08, 28), '#e8dcfb', [0, .11, 0], [1, 1, .85])
     add(s, G.ball(), '#ded6e4', [-1.1, .1, -.62], [.3, .25, .2], [0, .35, 0]); add(s, G.heart(), '#ffffff', [-1.05, .14, -.425], .085, [-.15, .35, 0])
     for (const [x, z, c, k] of [[-1.5, -.5, '#ffffff', .8], [-1.4, -.78, '#d8c5fb', .7], [-.72, -.42, '#ffffff', .75], [.75, -.42, '#ffffff', .8], [1.05, -.5, '#d8c5fb', .75], [.95, -.75, '#ffffff', .7], [.4, -.66, '#d8c5fb', .7], [-.25, -.68, '#ffffff', .7]]) {
@@ -63,6 +65,7 @@ export function makeFamily(scene, world, labels) {
       sparks.forEach((m, i) => { const a = t * .12 + i * .7; m.visible = world.night > .35; m.material.opacity = .35 + .6 * Math.abs(Math.sin(t * .8 + i * 1.7)); m.position.set(YAMI.x + Math.cos(a * 1.3 + i) * (.9 + i % 3 * .35), .55 + (i % 4) * .28 + Math.sin(t * .6 + i) * .14, YAMI.z + Math.sin(a + i * 2) * .9) })
     })
     world.addSpot('memory', YAMI.x, YAMI.z, .72)
+    world.seats.memory = { place: 'isle', at: YAMI.seat, face: [.4, -.2], y: 0, view: { x: YAMI.x - .75, z: YAMI.z + .5 }, kid: YAMI.small, kidFace: .75 }
   }
 
   const turn = (w, a, k) => { let d = (a - w.yaw) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; w.yaw += d * Math.min(1, k) }
@@ -74,9 +77,9 @@ export function makeFamily(scene, world, labels) {
 
   function kidStep(dt, t, lead, asleepTime) {
     kid.clap = Math.max(0, kid.clap - dt); kid.talk = Math.max(0, kid.talk - dt); kid.wait = (kid.wait || 0) - dt
-    const d = near(kid, lead.x, lead.z)
-    if (lead.sit) { // her own place beside them
-      if (near(kid, ...YAMI.small) > .3 && kid.wait <= 0 && !kid.clap) { kid.wait = 1.5; kid.path = world.route([kid.x, kid.z], YAMI.small) }
+    const d = near(kid, lead.x, lead.z), hers = lead.sit && world.seats[lead.sit]
+    if (hers?.kid) { // her own place beside them
+      if (near(kid, ...hers.kid) > .5 && kid.wait <= 0 && !kid.clap) { kid.wait = 1.5; kid.path = world.route([kid.x, kid.z], hers.kid) }
     } else if (d > 2.1 && kid.wait <= 0 && !kid.clap) { // toddle after them, a little behind
       kid.wait = .7
       const a = Math.atan2(kid.x - lead.x, kid.z - lead.z), to = [lead.x + Math.sin(a) * 1.15, lead.z + Math.cos(a) * 1.15]
@@ -84,7 +87,7 @@ export function makeFamily(scene, world, labels) {
     }
     const walk = !kid.clap && step(kid, dt, d > 6 ? 1 : .62)
     kid.still = walk || kid.clap || kid.talk ? 0 : kid.still + dt
-    if (!walk && kid.still < 20) turn(kid, lead.sit ? .75 : Math.atan2(lead.x - kid.x, lead.z - kid.z), dt * 3)
+    if (!walk && kid.still < 20) turn(kid, hers?.kidFace ?? Math.atan2(lead.x - kid.x, lead.z - kid.z), dt * 3)
     kid.mode = walk ? 'walk' : kid.clap ? 'clap' : kid.still > (asleepTime ? 14 : 55) ? 'sleep' : kid.still > 12 || (lead.sit && kid.still > 1) ? 'sit' : 'idle'
   }
   const pick = () => {
@@ -114,19 +117,21 @@ export function makeFamily(scene, world, labels) {
     set(f, gift) {
       show(kid, !!f.kid); show(cat, !!f.cat); show(yami, !!f.memory)
       if (f.kid) { kid.name = f.kid.name; kid.size = sizeOf(ageOf(f.kid.born)); kid.char.dress({ ...f.kid, species: 'cat', small: true }); kid.tag.textContent = f.kid.name }
-      if (f.cat) { cat.name = f.cat.name; cat.char.dress({ ...f.cat, collar: '#ee5d7c' }); cat.char.root.add(parcel); cat.gift = gift; parcel.visible = gift; cat.tag.textContent = f.cat.name }
+      if (f.cat) { cat.name = f.cat.name; cat.missing = f.cat.missing; Object.assign(PAL, { color: f.cat.color, look: f.cat.look, missing: f.cat.missing }); cat.char.dress({ ...f.cat, collar: '#ee5d7c' }); cat.char.root.add(parcel); cat.gift = gift; parcel.visible = gift; cat.tag.textContent = f.cat.name }
       if (f.memory) { yami.name = f.memory.name; yami.char.dress(f.memory); yami.tag.textContent = f.memory.name; yami.yaw = .25; if (!glade) buildGlade() }
     },
     /** Dress up without saving, for the wardrobe. */
-    preview(who, look) { who === 'kid' ? kid.char.dress({ ...look, species: 'cat', small: true }) : (cat.char.dress({ ...look, collar: '#ee5d7c' }), cat.char.root.add(parcel)) },
+    preview(who, look) { who === 'kid' ? kid.char.dress({ ...look, species: 'cat', small: true }) : (cat.char.dress({ ...look, missing: cat.missing, collar: '#ee5d7c' }), cat.char.root.add(parcel)) },
     update(t, dt, lead, posing, spin) {
       for (const [w, id] of [[kid, 'kid'], [cat, 'cat'], [yami, 'yami']]) {
         if (!w.on) continue
-        w.char.root.visible = !posing || posing === id
+        const here = w === kid || (w === cat ? pick().place || 'isle' : 'isle') === world.at
+        w.here = here; w.char.root.visible = posing ? posing === id : here
         if (posing === id) {
           turn(w, spin, dt * 9); w.char.root.position.set(0, 0, .4); w.char.root.scale.setScalar(id === 'cat' ? 1.75 : 1); w.posed = true; if (id === 'cat') parcel.visible = false
           w.char.root.rotation.y = w.yaw; w.char.update(t, 'idle', dt); continue
         }
+        if (!here) continue
         if (w.posed) { w.posed = false; if (w === cat) parcel.visible = !!cat.gift }
         if (w === kid) kidStep(dt, t, lead, world.night > .8); else if (w === cat) catStep(dt); else w.mode = lead.sit === 'memory' ? 'sit' : 'loaf'
         const ground = w === yami ? .15 : w === cat && cat.up ? cat.spot.y || 0 : world.height(w.x, w.z)
@@ -140,6 +145,7 @@ export function makeFamily(scene, world, labels) {
     clap() { if (kid.on) { kid.clap = 2.6; kid.path = []; kid.still = 0 } },
     talk(text) { if (kid.on) { kid.say.textContent = text; kid.talk = 2.6; kid.path = []; kid.still = 0 } },
     call(x, z) { if (kid.on) kid.path = world.route([kid.x, kid.z], [x, z]) },
+    arrive(x, z) { kid.x = x + .8; kid.z = z + .2; kid.path = []; kid.still = 0; cat.spot = null },
     unseat() { if (kid.on) kid.still = 0 },
   }
 }

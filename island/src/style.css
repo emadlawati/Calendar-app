@@ -156,3 +156,13 @@ legend { padding: 14px 2px 5px }
 .tag.kin { font-size: 13px; padding: 1px 10px; opacity: 0; transition: opacity .3s }
 .say { position: absolute; left: 0; top: 0; padding: 5px 15px; border-radius: 18px 18px 18px 5px; background: #fff; color: var(--rose-deep); font-weight: 800; font-size: 18px; box-shadow: var(--shadow); opacity: 0; transition: opacity .2s; white-space: nowrap }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; animation-duration: 1s !important } }
+
+#veil { position: fixed; inset: 0; z-index: 3; background: #ffeef3; opacity: 0; pointer-events: none; transition: opacity .45s }
+#veil.show { opacity: 1; transition: none }
+.zones li > small { color: var(--soft-ink); font-size: 13px; white-space: nowrap }
+.zones + h3 { margin-top: 18px }
+.menu { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px }
+.letters .drink .badge { color: #a8693a }
+@media (max-width: 460px) { .menu { grid-template-columns: repeat(2, 1fr) } }
+.rare .item:not(.on, .trying) { background: linear-gradient(160deg, #fff3d6, #ffe6ee 70%) }
+.grid + h3 { margin-top: 18px }
