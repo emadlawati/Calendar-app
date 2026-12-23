@@ -36,8 +36,10 @@ for (const model of MODELS) {
     out[model] = await p[model].findMany();
   } catch (e) {
     // Only a table that is not there yet may be skipped; anything else is a failed backup.
-    if (e.code !== "P2021") throw e;
-    console.warn(`  skipped ${model} — no such table yet`); continue;
+    if (e.code === "P2021") { console.warn(`  skipped ${model} — no such table yet`); continue; }
+    // Backing up just before columns are added: take the table as it is now.
+    if (e.code !== "P2022") throw e;
+    out[model] = await p.$queryRawUnsafe(`select * from "${model[0].toUpperCase()}${model.slice(1)}"`);
   }
   total += out[model].length;
   console.log(`  ${String(out[model].length).padStart(4)}  ${model}`);
