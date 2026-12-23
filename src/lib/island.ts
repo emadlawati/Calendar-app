@@ -3,7 +3,7 @@ import prisma, { scopedTransaction } from "./prisma";
 import { pushAndReport } from "./notify";
 import type { User } from "./types";
 import { randomUUID } from "crypto";
-import { BRICKS, partOf, roomOf } from "../../island/src/catalog.js";
+import { ANIMALS, BRICKS, FOODS, GROWN, KEEPSAKES, MAX_ANIMALS, partOf, roomOf, TOYS } from "../../island/src/catalog.js";
 
 /**
  * The island's rules.
@@ -37,6 +37,8 @@ const HOME: Record<string, string[]> = {
   light: ["day", "warm", "rosy", "stars"],
 };
 const DRINKS: Record<string, string> = { latte: "a hot Spanish latte", v60: "a V60", matcha: "a matcha", karak: "a karak" };
+/** What one of them may make for the other. */
+const TREATS: Record<string, string> = { ...DRINKS, ...Object.fromEntries(Object.entries(FOODS).map(([id, f]) => [id, f.a])) };
 
 /** Made for this family: the shop shows these first. */
 const SPECIAL = ([
@@ -96,6 +98,11 @@ type Member = { name: string; color?: string; look?: Record<string, string>; equ
 type Idea = { id: string; room: string; picks: Worn; note: string; by: string | null; at: string };
 type Renovation = { rooms?: Record<string, Worn>; likes?: Record<string, Worn>; ideas?: Idea[] };
 const MAX_IDEAS = 40;
+/** The farm. Days only ever count up: a day nobody came costs nothing. */
+type Animal = { id: string; kind: string; coat: string; name: string; days: number; fed: string | null; gave: string | null };
+type Farm = { animals: Animal[]; stock: Record<string, number>; made: string[] };
+const KINDS = ANIMALS as Record<string, { price: number; gives: string | null; coats: string[] }>;
+const MAX_STOCK = 99;
 type Family = { kid?: Member; cat?: Member; memory?: Member };
 
 /** One finish or style for one piece of one room, or a refusal. */
@@ -122,6 +129,39 @@ async function rebuild(change: (now: Required<Renovation>, bricks: number) => nu
     });
   });
 }
+
+const readToys = (json: unknown) => (json as { toys?: string[] }).toys ?? [];
+const readFarm = (json: unknown): Farm => ({ animals: [], stock: {}, made: [], ...(json as Partial<Farm>) });
+
+/** Change the farm, with the row locked for the same reason as above. */
+async function tend(change: (farm: Farm, today: string, spend: (pearls: number) => Promise<void>) => void | Promise<void>, role: User): Promise<void> {
+  await scopedTransaction(async (tx, coupleId) => {
+    await tx.$queryRaw`SELECT 1 FROM "IslandState" WHERE "coupleId" = ${coupleId} FOR UPDATE`;
+    const farm = readFarm((await tx.islandState.findUniqueOrThrow({ where: { coupleId } })).farm);
+    await change(farm, muscatDay(), async (pearls) => {
+      const paid = await tx.islandPlayer.updateMany({
+        where: { coupleId, role, pearls: { gte: pearls } }, data: { pearls: { decrement: pearls } },
+      });
+      if (!paid.count) throw new IslandError("You need a few more pearls for that.");
+    });
+    await tx.islandState.update({ where: { coupleId }, data: { farm: farm as unknown as Prisma.InputJsonObject } });
+  });
+}
+/** Take what a recipe needs out of the store, or refuse. */
+function useUp(farm: Farm, needs: Record<string, number>) {
+  for (const [k, n] of Object.entries(needs)) if ((farm.stock[k] ?? 0) < n) throw new IslandError("Not quite enough for that yet.");
+  for (const [k, n] of Object.entries(needs)) farm.stock[k] -= n;
+}
+/** The one named, or all of them. */
+function whichAnimals(farm: Farm, id: unknown) {
+  const some = id === undefined ? farm.animals : farm.animals.filter((a) => a.id === id);
+  if (!some.length) throw new IslandError("Nobody by that name lives on the farm.");
+  return some;
+}
+const readName = (name: string) => {
+  if (!name || name.length > 20) throw new IslandError("Names can be 1 to 20 letters.");
+  return name;
+};
 
 /** Colour and markings from the page, or a refusal. */
 function readCoat(data: Record<string, unknown>) {
@@ -236,6 +276,8 @@ export async function islandState(role: User) {
     home: state.home,
     bricks: state.bricks,
     renovation: state.renovation,
+    farm: { ...readFarm(state.farm), day: today },
+    play: { toys: readToys(state.play) },
     gift: !!(state.family as Family).cat && me.giftDay !== today,
     tasks: tasks.map((t) => ({
       id: t.id, title: t.title, list: listOf(t.personTag), tag: t.personTag,
@@ -348,6 +390,72 @@ export async function islandAct(role: User, action: string, data: Record<string,
     case "idea-drop":
       return rebuild((now) => { now.ideas = now.ideas.filter((i) => i.id !== data.id); });
 
+    // The first friend is a present. After that they cost the adopter's pearls.
+    case "farm-adopt": {
+      const kind = text("kind"), coat = text("coat"), name = readName(text("name"));
+      if (!Object.hasOwn(KINDS, kind) || !KINDS[kind].coats.includes(coat)) throw new IslandError("Pick one of the animals shown.");
+      return tend(async (farm, _today, spend) => {
+        if (farm.animals.length >= MAX_ANIMALS) throw new IslandError("The farm is full. Everyone has a cosy spot.");
+        if (farm.animals.length) await spend(KINDS[kind].price);
+        farm.animals.push({ id: randomUUID().slice(0, 8), kind, coat, name, days: 0, fed: null, gave: null });
+      }, role);
+    }
+
+    case "farm-name": {
+      const name = readName(text("name"));
+      return tend((farm) => { whichAnimals(farm, text("id"))[0].name = name; }, role);
+    }
+
+    // Each grows by one day the first time somebody feeds them that day.
+    case "farm-feed":
+      return tend((farm, today) => {
+        for (const a of whichAnimals(farm, data.id)) if (a.fed !== today) { a.fed = today; a.days++; }
+      }, role);
+
+    case "farm-gather":
+      return tend((farm, today) => {
+        for (const a of whichAnimals(farm, data.id)) {
+          const gives = KINDS[a.kind]?.gives;
+          if (!gives || a.days < GROWN || a.gave === today) continue;
+          a.gave = today;
+          farm.stock[gives] = Math.min(MAX_STOCK, (farm.stock[gives] ?? 0) + 1);
+        }
+      }, role);
+
+    case "farm-cook": {
+      const food = text("food");
+      if (!Object.hasOwn(FOODS, food)) throw new IslandError("That is not on the menu.");
+      return tend((farm) => useUp(farm, (FOODS as Record<string, { needs: Record<string, number> }>)[food].needs), role);
+    }
+
+    case "farm-make": {
+      const item = text("item");
+      if (!Object.hasOwn(KEEPSAKES, item)) throw new IslandError("Pick one of the things shown.");
+      return tend((farm) => {
+        if (farm.made.includes(item)) throw new IslandError("You already made that.");
+        useUp(farm, (KEEPSAKES as Record<string, { needs: Record<string, number> }>)[item].needs);
+        farm.made.push(item);
+      }, role);
+    }
+
+    // For the playground. The first toy is a present; each is bought once.
+    case "toy-buy":
+      return scopedTransaction(async (tx, coupleId) => {
+        const toy = text("toy");
+        if (!Object.hasOwn(TOYS, toy)) throw new IslandError("Pick one of the toys shown.");
+        await tx.$queryRaw`SELECT 1 FROM "IslandState" WHERE "coupleId" = ${coupleId} FOR UPDATE`;
+        const toys = readToys((await tx.islandState.findUniqueOrThrow({ where: { coupleId } })).play);
+        if (toys.includes(toy)) throw new IslandError("That one is already in the playground.");
+        const { price } = (TOYS as Record<string, { price: number }>)[toy];
+        if (toys.length) {
+          const paid = await tx.islandPlayer.updateMany({
+            where: { coupleId, role, pearls: { gte: price } }, data: { pearls: { decrement: price } },
+          });
+          if (!paid.count) throw new IslandError("You need a few more pearls for that.");
+        }
+        await tx.islandState.update({ where: { coupleId }, data: { play: { toys: [...toys, toy] } } });
+      });
+
     case "gift": {
       const today = muscatDay();
       const { family } = await prisma.islandState.findFirstOrThrow({ select: { family: true } });
@@ -412,7 +520,7 @@ export async function islandAct(role: User, action: string, data: Record<string,
       const kind = text("kind"), body = text("body").slice(0, 280);
       if (kind !== "note" && kind !== "hug" && kind !== "drink") throw new IslandError("Unknown kind of mail.");
       if (kind === "note" && !body) throw new IslandError("Write something first.");
-      if (kind === "drink" && !Object.hasOwn(DRINKS, body)) throw new IslandError("That is not on the menu.");
+      if (kind === "drink" && !Object.hasOwn(TREATS, body)) throw new IslandError("That is not on the menu.");
       const partner = other(role);
       // coupleId is filled in by the scoped client.
       await prisma.islandMail.create({ data: { coupleId: "", recipient: partner, kind, body } });
@@ -439,7 +547,7 @@ async function tellPartner(role: User, partner: User, kind: string, body: string
   const from = await prisma.islandPlayer.findFirst({ where: { role }, select: { name: true } });
   const name = from?.name ?? "Your partner";
   await pushAndReport([partner], {
-    title: kind === "hug" ? `🤗 ${name} sent you a hug` : kind === "drink" ? `☕ ${name} made you ${DRINKS[body]}` : `💌 A note from ${name}`,
+    title: kind === "hug" ? `🤗 ${name} sent you a hug` : kind === "drink" ? `${Object.hasOwn(DRINKS, body) ? "☕" : "🍰"} ${name} made you ${TREATS[body]}` : `💌 A note from ${name}`,
     body: kind !== "note" ? "It's waiting on your island." : body,
     url: `${process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000"}/island`,
   });

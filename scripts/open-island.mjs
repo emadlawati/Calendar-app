@@ -60,7 +60,7 @@ if (have.length === 0) {
 
 // Columns added to the island's own tables since they were first made.
 const LATER = [["IslandState", "family", "JSONB NOT NULL DEFAULT '{}'"], ["IslandState", "home", "JSONB NOT NULL DEFAULT '{}'"],
-  ["IslandState", "bricks", "INTEGER NOT NULL DEFAULT 6"], ["IslandState", "renovation", "JSONB NOT NULL DEFAULT '{}'"],
+  ["IslandState", "bricks", "INTEGER NOT NULL DEFAULT 6"], ["IslandState", "renovation", "JSONB NOT NULL DEFAULT '{}'"], ["IslandState", "farm", "JSONB NOT NULL DEFAULT '{}'"], ["IslandState", "play", "JSONB NOT NULL DEFAULT '{}'"],
   ["IslandPlayer", "look", "JSONB NOT NULL DEFAULT '{}'"], ["IslandPlayer", "giftDay", "TEXT"]];
 let behind = false;
 for (const [table, column, type] of have.length ? LATER : []) {

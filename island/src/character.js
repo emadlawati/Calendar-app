@@ -213,21 +213,34 @@ export function makeCharacter() {
     for (const slot of ['body', 'back', 'hat']) if (WEAR[equipped[slot]]) WEAR[equipped[slot]](h, p)
     root.traverse(m => { m.receiveShadow = false }) // keeps faces clean and bright
   }
-  // mode: idle | walk | sleep | cheer
+  // mode: idle | walk | sleep | cheer | clap | sit | lie | type | lift | stir | wash | push | climb | ring | whee | fly | dig. p.sip, 0 to 1, brings what they hold up to the mouth.
   p.update = (t, mode) => {
     if (!p.rig) return
-    const w = t * 11 + p.phase, i = t * 2.1 + p.phase, walk = mode === 'walk', sleep = mode === 'sleep', low = sleep || mode === 'sit', cheer = mode === 'cheer', clap = mode === 'clap'
+    const w = t * 11 + p.phase, i = t * 2.1 + p.phase, walk = mode === 'walk', sleep = mode === 'sleep', lie = mode === 'lie', low = sleep || mode === 'sit' || mode === 'type' || mode === 'lift' || mode === 'whee' || mode === 'dig', cheer = mode === 'cheer', clap = mode === 'clap'
     p.rig.position.y = walk ? Math.abs(Math.sin(w)) * .09 : cheer ? Math.abs(Math.sin(t * 8)) * .38 : clap ? Math.abs(Math.sin(t * 6)) * .1 : low ? -.13 : 0
+    p.rig.rotation.x = lie ? -Math.PI / 2 : 0; if (lie) p.rig.position.y = Math.sin(i * .6) * .012
     p.rig.rotation.z = walk ? Math.sin(w) * .045 : 0
     p.body.scale.y = 1 + Math.sin(i) * .018
     p.head.position.y = 1.13 + (walk ? 0 : Math.sin(i) * .014)
-    p.head.rotation.set(sleep ? .3 : 0, 0, walk || sleep ? 0 : Math.sin(i * .45) * .05)
+    p.head.rotation.set(sleep ? .3 : mode === 'type' ? .1 : 0, lie ? Math.sin(t * .13 + p.phase) * .3 : 0, walk || sleep || lie ? 0 : Math.sin(i * .45) * .05)
     p.legs.forEach((l, k) => { l.rotation.x = walk ? Math.sin(w + k * Math.PI) * .8 : low ? -1.2 : 0; l.position.z = low ? .14 : 0 })
     p.arms.forEach((a, k) => { const s = k ? 1 : -1; a.rotation.set(walk ? Math.sin(w + (1 - k) * Math.PI) * (a.children.some(c => c.userData.held) ? .12 : .7) : 0, 0, clap ? s * -.35 : cheer ? s * 2.5 : s * (.38 + Math.sin(i) * .04)) })
     if (clap) p.arms.forEach((a, k) => { a.rotation.x = -1.5; a.rotation.z = (k ? 1 : -1) * (-.45 + Math.abs(Math.sin(t * 11)) * .5) })
+    if (mode === 'type') p.arms.forEach((a, k) => a.rotation.set(-1.25 + Math.sin(t * 13 + k * 2.2) * .1, 0, (k ? 1 : -1) * -.12))
+    if (mode === 'lift') { const up = .5 - .5 * Math.cos(t * 2.2); p.arms.forEach((a, k) => a.rotation.set(-.35, 0, (k ? 1 : -1) * (.75 + up * 1.75))); p.head.rotation.x = -up * .1 }
+    if (mode === 'stir') { p.arms[1].rotation.set(-1.15 + Math.sin(t * 7) * .22, 0, -.1 + Math.cos(t * 7) * .22); p.arms[0].rotation.set(-1, 0, .1) }
+    if (mode === 'wash') p.arms.forEach((a, k) => a.rotation.set(-.4 + Math.sin(t * 3.4 + k * 3) * .35, 0, (k ? 1 : -1) * (1.7 + Math.sin(t * 4.3 + k * 1.7) * .4)))
+    if (mode === 'push') p.arms.forEach((a, k) => a.rotation.set(-1.3 - Math.max(0, Math.sin(t * 6)) * .35, 0, (k ? 1 : -1) * -.05))
+    if (mode === 'dig') p.arms.forEach((a, k) => a.rotation.set(-1 + Math.sin(t * 6 + k * 2) * .35, 0, (k ? 1 : -1) * -.1))
+    if (mode === 'whee' || mode === 'fly') p.arms.forEach((a, k) => a.rotation.set(0, 0, (k ? 1 : -1) * (2.3 + Math.sin(t * 9 + k) * .25)))
+    if (mode === 'climb' || mode === 'ring') { const c = Math.sin(t * 5); p.arms.forEach((a, k) => a.rotation.set(-2.5 + (k ? c : -c) * .45, 0, 0)); p.legs.forEach((l, k) => { l.rotation.x = (k ? c : -c) * .7 }); p.rig.rotation.z = c * .05; if (mode === 'ring') p.arms[1].rotation.set(-2.9, 0, Math.sin(t * 14) * .3) }
+    const sip = p.sip || 0, tip = Math.max(0, sip - .55) / .45, arm = p.arms[1]
+    arm.position.set(.32 - sip * .2, .66 + sip * .23, .02 + sip * .3)
+    if (sip) { arm.rotation.x += (-1.75 - arm.rotation.x) * sip; arm.rotation.z += (-.42 - arm.rotation.z) * sip; p.head.rotation.x -= tip * .16 }
+    for (const c of arm.children) if (c.userData.held) c.rotation.x = sip * 1.75 - tip * .75
     p.ears.forEach((e, k) => { e.rotation.x = walk ? Math.sin(w * 2) * .1 - .12 : Math.sin(i * .8 + k) * .04 })
     p.tail.rotation.y = Math.sin(t * (walk ? 9 : 2.4)) * .25
-    const blink = sleep ? .1 : Math.sin(t * .9 + p.phase) > .992 ? .1 : 1
+    const blink = sleep || lie || tip > .3 ? .1 : Math.sin(t * .9 + p.phase) > .992 ? .1 : 1
     p.eyes.forEach(e => { e.scale.y = blink })
     for (const s of p.sway) s.userData.sway ? s.rotation.z = Math.sin(t * 1.7) * .09 : s.rotation.y = s.userData.flap * (.35 + Math.sin(t * 5) * .22)
   }

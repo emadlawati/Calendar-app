@@ -84,3 +84,42 @@ export const isFinished = (rooms, id) => doneIn(rooms, id) === roomOf(id).parts.
 export const BRICKS = 1
 /** Enough to start straight away. Also the column's default. */
 export const FIRST_BRICKS = 6
+
+/* The farm. Animals grow with the days somebody feeds them; a day missed costs nothing. */
+export const ANIMALS = {
+  hen: { name: 'Hen', baby: 'Chick', price: 15, gives: 'egg', coats: ['white', 'brown', 'golden'] },
+  duck: { name: 'Duck', baby: 'Duckling', price: 15, gives: 'egg', coats: ['yellow', 'white', 'mallard'] },
+  rabbit: { name: 'Rabbit', baby: 'Baby rabbit', price: 20, gives: null, coats: ['white', 'grey', 'caramel'] },
+  goat: { name: 'Goat', baby: 'Kid goat', price: 30, gives: 'milk', coats: ['white', 'brown', 'black'] },
+  sheep: { name: 'Sheep', baby: 'Lamb', price: 30, gives: 'wool', coats: ['cream', 'grey', 'cocoa'] },
+  cow: { name: 'Cow', baby: 'Calf', price: 45, gives: 'milk', coats: ['patches', 'brown', 'cream'] },
+  donkey: { name: 'Donkey', baby: 'Foal', price: 45, gives: null, ride: true, coats: ['grey', 'brown', 'white'] },
+  camel: { name: 'Camel', baby: 'Baby camel', price: 60, gives: 'milk', ride: true, coats: ['sand', 'cream', 'cocoa'] },
+}
+export const YIELD = { egg: 'Eggs', milk: 'Milk', wool: 'Wool' }
+export const FOODS = {
+  pancakes: { name: 'Pancakes', a: 'some pancakes', needs: { egg: 1, milk: 1 } },
+  omelette: { name: 'Cheese omelette', a: 'a cheese omelette', needs: { egg: 2, milk: 1 } },
+  strawcake: { name: 'Strawberry cake', a: 'some strawberry cake', needs: { egg: 2, milk: 1 } },
+  basque: { name: 'San Sebastian', a: 'some San Sebastian cheesecake', needs: { egg: 2, milk: 2 } },
+}
+/** Made once from wool, and there for good. */
+export const KEEPSAKES = {
+  blanket: { name: 'Cosy wool blanket', text: 'For the sofa at home', needs: { wool: 3 } },
+  yarn: { name: 'Ball of yarn', text: 'For the cat, by the sofa', needs: { wool: 2 } },
+}
+export const MAX_ANIMALS = 12
+/** Days of care: 0 baby, 1 young, 2 grown. */
+export const GROWN = 5
+export const stageOf = days => days >= GROWN ? 2 : days >= 2 ? 1 : 0
+
+/* The little one's playground. Bought once by either of them, and hers for good. */
+export const TOYS = {
+  swing: { name: 'Swing', price: 25, text: 'Tap again to push her higher' },
+  slide: { name: 'Slide', price: 30, text: 'Up the ladder, and down she goes' },
+  kitchen: { name: 'Play kitchen', price: 30, text: 'She cooks, you taste' },
+  climb: { name: 'Climbing wall', price: 40, text: 'All the way up to the bell' },
+  sandpit: { name: 'Sandpit', price: 20, text: 'Castles, mostly' },
+  trampoline: { name: 'Trampoline', price: 35, text: 'Boing' },
+  ballpit: { name: 'Ball pit', price: 30, text: 'A hundred balls and one small cat' },
+}

@@ -4,10 +4,14 @@ import * as THREE from 'three'
 import { G, add, group, bake, mat, rng, ramp } from './kit.js'
 import { landMesh, ratio, tree, palm, flower } from './world.js'
 import { installRenovation } from './renovate.js'
+import { installFarm } from './farm.js'
+import { installPlay } from './play.js'
 
 export const PLACES = [
   { id: 'home', stars: 0, name: 'Home', text: 'Come in and make it yours' },
   { id: 'newhouse', stars: 0, name: 'Our new house', text: 'Renovate it together, room by room' },
+  { id: 'farm', stars: 0, name: 'Our farm', text: 'Raise animals together' },
+  { id: 'play', stars: 0, name: "Yusr's playground", text: 'Swings, a slide and things to climb' },
   { id: 'squ', stars: 4, name: 'SQU', text: 'The campus where it all began' },
   { id: 'bidbid', stars: 7, name: 'Bidbid', text: 'Palms, the fort, and feet in the falaj' },
   { id: 'wattayah', stars: 12, name: 'Wattayah', text: 'White houses under brown mountains' },
@@ -30,10 +34,11 @@ const NIGHT = '#ffd58a'
 
 export function installPlaces(stage, W) {
   const built = {}, C = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), k)
-  W.seats = {}; W.at = 'isle'; W.place = null
+  W.at = 'isle'; W.place = null
 
   const start = (id, o) => {
     const P = { id, g: group(stage), solids: [], anim: [], start: [0, 0], ...o }; P.g.visible = false
+    P.nook = (key, o) => { W.nooks[key] = { place: id, ...o } }
     P.hit = (kind, x, y, z, r, data = {}) => W.hit(kind, x, y, z, r, { place: id, ...data })
     P.solid = (x, z, r) => P.solids.push({ x, z, r })
     P.block = (x0, z0, x1, z1, r = .5) => { const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / (r * 1.1))); for (let i = 0; i <= n; i++) P.solid(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n, r) }
@@ -50,8 +55,12 @@ export function installPlaces(stage, W) {
   // Two people side by side on something that faces ry
   const pair = (x, z, ry, gap = .48, y = .3, out = .95) => {
     const c = Math.cos(ry), s = Math.sin(ry), at = [-gap, gap].map(d => [x + d * c, z - d * s])
-    return { at, face: [ry, ry], y, from: at.map(([a, b]) => [a + s * out, b + c * out]), view: { x, z: z + .2 }, kid: [x + s * 1.5 + c * 1.35, z + c * 1.5 - s * 1.35] }
+    return { at, face: [ry, ry], y, from: at.map(([a, b]) => [a + s * out, b + c * out]), view: { x, z: z + .2 }, kid: [x + s * 1.5 + c * 1.35, z + c * 1.5 - s * 1.35], lap: [x + s * .24, y + .17, z + c * .24, ry] }
   }
+  // Two people lying side by side, heads to the wall, and the covers over them
+  const sleepers = (x, z, gap, y) => ({ at: [[x - gap, z], [x + gap, z]], face: [0, 0], y, mode: 'lie', lap: [x, y + .3, z - .08, 0] })
+  const covers = (P, key, x, z, gap, y, m) => { const c = [-gap, gap].map(d => { const q = add(P.g, G.ball(), m, [x + d, y, z], [.46, .37, .82]); q.visible = false; return q }); P.anim.push(() => c.forEach((q, n) => { q.visible = !!W.taken?.(key, n) })); return c }
+  W.made = []
   const dock = (g, x, z) => { // planks out to a little sailing boat
     const s = group(g, [x, 0, z])
     for (let i = 0; i < 6; i++) add(s, G.box(1.1, .09, .34, .03), i % 2 ? '#dcae88' : '#e7bd98', [0, -.04, i * .38])
@@ -103,14 +112,16 @@ export function installPlaces(stage, W) {
       add(P.g, G.cyl(1.5, 1.5, .04, 40), rug, [-1.7, .02, -.4]); add(P.g, G.ring(1.42, .035), pillow, [-1.7, .035, -.4], [1, 1, .4], [Math.PI / 2, 0, 0])
       add(s, G.cyl(.5, .5, .07, 28), '#c99a72', [-1.7, .42, -.45]); for (let i = 0; i < 3; i++) add(s, G.cyl(.035, .045, .4, 8), '#a67c5d', [-1.7 + Math.cos(i * 2.1) * .32, .2, -.45 + Math.sin(i * 2.1) * .32]); P.solid(-1.7, -.45, .5)
       add(s, G.cyl(.07, .05, .1, 12), '#ffffff', [-1.5, .5, -.35]); add(s, G.cyl(.09, .13, .12, 12), '#c98a4b', [-1.92, .51, -.5]); add(s, G.cone(.09, .12, 12), '#ffd05c', [-1.92, .62, -.5], 1, [Math.PI, 0, 0])
-      const smoke = [0, 1, 2, 3].map(() => { const m = add(P.g, G.ball(), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true }), [0, 0, 0], .05); m.castShadow = false; return m }) // bakhoor on Fridays
-      P.anim.push(t => { const on = new Date().getDay() === 5; smoke.forEach((m, i) => { const k = (t * .22 + i / 4) % 1; m.visible = on; m.position.set(-1.92 + Math.sin(k * 7 + i) * .09, .7 + k * 1.1, -.5); m.scale.setScalar(.03 + k * .1); m.material.opacity = .4 * (1 - k) }) })
+      const smoke = [0, 1, 2, 3].map(() => { const m = add(P.g, G.ball(), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true }), [0, 0, 0], .05); m.castShadow = false; return m }) // bakhoor on Fridays, or whenever it is lit
+      P.hit('bakhoor', -1.92, .6, -.5, .34, { to: [-2.3, .45] })
+      P.anim.push(t => { const on = new Date().getDay() === 5; smoke.forEach((m, i) => { const k = (t * .22 + i / 4) % 1; m.visible = on || W.incense > performance.now(); m.position.set(-1.92 + Math.sin(k * 7 + i) * .09, .7 + k * 1.1, -.5); m.scale.setScalar(.03 + k * .1); m.material.opacity = .4 * (1 - k) }) })
       // Bed, cot
       add(s, G.box(2.1, .35, 2.5, .1), '#c99a72', [3.35, .24, -2.1]); add(s, G.box(2.1, 1.2, .16, .2), '#c99a72', [3.35, .75, -3.35]); add(s, G.box(1.96, .26, 2.36, .12), '#fffdf8', [3.35, .48, -2.08]); add(P.g, G.box(2.04, .16, 1.6, .08), pillow, [3.35, .6, -1.68])
       for (const a of [-.48, .48]) add(s, G.box(.78, .2, .46, .1), '#ffffff', [3.35 + a, .68, -2.95], 1, [-.25, 0, 0])
       P.block(2.7, -2.9, 2.7, -1.2, .5); P.block(4, -2.9, 4, -1.2, .5)
-      for (const x of [.35, 1.55]) { add(s, G.box(.07, .85, .9, .03), '#fffaf2', [x, .45, -2.95]) } for (let i = 0; i < 7; i++) add(s, G.cyl(.022, .022, .6, 6), '#fffaf2', [.45 + i * .167, .5, -2.52]); add(s, G.box(1.24, .07, .06, .02), '#fffaf2', [.95, .84, -2.52]); add(s, G.box(1.15, .2, .8, .06), '#ffe1ea', [.95, .32, -2.95]); add(s, G.ball(), '#c9a07c', [.7, .56, -2.9], .13); add(s, G.ball(), '#c9a07c', [.7, .73, -2.88], .1); for (const a of [-.07, .07]) add(s, G.ball(), '#c9a07c', [.7 + a, .82, -2.88], .04)
-      P.block(.6, -2.95, 1.3, -2.95, .5)
+      P.seat('bed', { ...sleepers(3.35, -1.62, .52, .5), from: [[1.75, -1.1], [3.1, -.25]], view: { x: 2.5, z: -1.4 }, kid: [2.2, -.1] }, 3.35, .75, -2, 1.15); covers(P, 'bed', 3.35, -1.72, .52, .51, pillow)
+      for (const x of [.35, 1.55]) { add(s, G.box(.07, .85, .9, .03), '#fffaf2', [x, .45, -2.95]) } for (let i = 0; i < 7; i++) add(s, G.cyl(.022, .022, .6, 6), '#fffaf2', [.45 + i * .167, .5, -2.52]); add(s, G.box(1.24, .07, .06, .02), '#fffaf2', [.95, .84, -2.52]); add(s, G.box(1.15, .2, .8, .06), '#ffe1ea', [.95, .32, -2.95]); add(s, G.ball(), '#c9a07c', [.52, .54, -3.2], .13); add(s, G.ball(), '#c9a07c', [.52, .71, -3.18], .1); for (const a of [-.07, .07]) add(s, G.ball(), '#c9a07c', [.52 + a, .8, -3.18], .04)
+      P.block(.6, -2.95, 1.3, -2.95, .5); P.nook('cot', { from: [.95, -1.95], at: [.62, .47, -2.92, -Math.PI / 2], mode: 'lie' }); P.hit('nook', .95, .6, -2.9, .7, { nook: 'cot', to: [.95, -1.85] })
       // Books, wardrobe, paint
       const B = group(s, [-4.42, 0, -.4], Math.PI / 2), R = rng(5)
       add(B, G.box(2, 2.2, .12, .03), '#b98a62', [0, 1.1, -.14]); for (const x of [-1, 1]) add(B, G.box(.08, 2.25, .42, .02), '#c99a72', [x, 1.12, .02]); for (let y = 0; y < 5; y++) { add(B, G.box(2, .07, .42, .02), '#c99a72', [0, .08 + y * .54, .02]); if (y < 4) for (let x = -.88; x < .8;) { const w = .07 + R() * .06, h = .28 + R() * .14; if (R() > .12) add(B, G.box(w, h, .26, .01), ['#ee7f92', '#7fa9d8', '#8fc4a0', '#f0c066', '#b79adb', '#fff4e3'][Math.floor(R() * 6)], [x, .12 + y * .54 + h / 2, .04]); x += w + .015 } }
@@ -125,7 +136,11 @@ export function installPlaces(stage, W) {
       add(s, G.cyl(.25, .2, .42, 16), '#fff3e6', [-4.1, .21, -2.9]); for (let i = 0; i < 8; i++) add(s, G.ball(), i % 2 ? '#7fbf8a' : '#98d29a', [-4.1 + Math.cos(i * .8) * .25, .85 + (i % 3) * .2, -2.9 + Math.sin(i * .8) * .2], [.1, .34, .06], [0, -i * .8, .5]); P.solid(-4.1, -2.9, .35)
       const bulbs = [...Array(26)].map((_, i) => { const m = add(P.g, G.ball(), new THREE.MeshBasicMaterial(), [-4.5 + i * .36, 3.05 - Math.abs(Math.sin(i * .5)) * .22, -3.38], .05); m.castShadow = false; return m }); P.anim.push(t => bulbs.forEach((b, i) => b.material.color.set('#fff0c0').lerp(new THREE.Color(['#ff9dbe', '#9adcf5', '#c8aef5'][i % 3]), .5 + .5 * Math.sin(t * 1.2 + i))))
       bake(s)
-      P.paint = h => { const c = homeOf(h); P.wall.color.set(HOME.wall[c.wall]); P.floor.color.set(HOME.floor[c.floor]); P.planks.color.copy(C(HOME.floor[c.floor], '#6b4634', .1)); sofa.color.set(HOME.sofa[c.sofa]); pillow.color.copy(C(HOME.sofa[c.sofa], '#ffffff', .5)); rug.color.set(HOME.rug[c.rug]); bulbs.forEach(b => { b.visible = c.light === 'stars' })
+      // Made from the farm's wool
+      const throwOver = group(P.g, [-2.55, 0, -2.55]), yarn = group(P.g, [-.35, .15, -1.15])
+      add(throwOver, G.box(.62, .07, 1.04, .03), '#fff3df', [0, .54, 0]); add(throwOver, G.box(.62, .5, .07, .03), '#fff3df', [0, .34, .5]); for (let i = 0; i < 3; i++) add(throwOver, G.box(.63, .035, .08, .01), '#f58bb0', [0, .22 + i * .13, .5]); for (let i = 0; i < 6; i++) add(throwOver, G.cyl(.018, .018, .1, 6), '#fff3df', [-.26 + i * .104, .06, .5])
+      add(yarn, G.ball(), '#8cc9ee', [0, 0, 0], .16); for (let i = 0; i < 4; i++) add(yarn, G.ring(.155, .012), '#6fb1dc', [0, 0, 0], 1, [i * .8, i * .6, 0]); add(yarn, G.cyl(.01, .01, .5, 6), '#6fb1dc', [.32, -.13, .1], 1, [0, .3, Math.PI / 2]); bake(throwOver); bake(yarn)
+      P.paint = h => { throwOver.visible = W.made.includes('blanket'); yarn.visible = W.made.includes('yarn'); const c = homeOf(h); P.wall.color.set(HOME.wall[c.wall]); P.floor.color.set(HOME.floor[c.floor]); P.planks.color.copy(C(HOME.floor[c.floor], '#6b4634', .1)); sofa.color.set(HOME.sofa[c.sofa]); pillow.color.copy(C(HOME.sofa[c.sofa], '#ffffff', .5)); rug.color.set(HOME.rug[c.rug]); bulbs.forEach(b => { b.visible = c.light === 'stars' })
         P.room = { hemi: [HOME.light[c.light], c.light === 'day' ? 1.9 : c.light === 'stars' ? 1.3 : 1.65], sun: [HOME.light[c.light], c.light === 'stars' ? .8 : 1.6] }; W.relight() }
       return P
     },
@@ -247,9 +262,9 @@ export function installPlaces(stage, W) {
   W.solid(-5.5, 6.45, .6); W.solid(-4.7, 6.1, .6); W.solid(-3.9, 5.75, .6); W.hit('coffee', -4.7, 1.2, 6.2, 1.35, { to: [-4.1, 7.5] }); bake(s)
   W.anim.push(dock(W.isle, 1.5, 12.1)); W.hit('boat', 2.7, .5, 13.4, 1.6, { to: [1.5, 11.7] })
 
-  installRenovation(W, BUILD, { start, outdoors, pair })
+  installRenovation(W, BUILD, { start, outdoors, pair, sleepers, covers }); installFarm(W, BUILD, { outdoors, pair, bench }); installPlay(W, BUILD, { outdoors, pair, bench })
   let home = {}
-  W.setHome = h => { home = h || {}; built.home?.paint(home) }
+  W.setHome = (h, made) => { home = h || {}; if (made) W.made = made; built.home?.paint(home) }
   W.steam = (x, y, z) => [x, y, z]
   /** Moves this phone's view somewhere else and says where to stand. */
   W.go = id => {

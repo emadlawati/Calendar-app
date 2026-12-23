@@ -2,7 +2,9 @@ import '@fontsource-variable/baloo-bhaijaan-2/wght.css'
 import './style.css'
 import { call, listen, send, localDay } from './net.js'
 import { makeGame, picture, still, HELD } from './game.js'
-import { ROOMS, FINISH, optionName, roomOf, partOf, doneIn, isFinished, BRICKS } from './catalog.js'
+import { ROOMS, FINISH, optionName, roomOf, partOf, doneIn, isFinished, BRICKS, ANIMALS, YIELD, FOODS, KEEPSAKES, GROWN, MAX_ANIMALS, stageOf, TOYS } from './catalog.js'
+import { toyModel } from './play.js'
+import { makeAnimal } from './farm.js'
 import { swatch } from './finishes.js'
 import { model } from './renovate.js'
 import { ZONES } from './world.js'
@@ -14,6 +16,7 @@ const $ = s => document.querySelector(s)
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 const svg = (d, fill) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`
 const I = {
+  paw: svg('<ellipse cx="12" cy="15.500" rx="4.200" ry="3.600"/><circle cx="6" cy="10.500" r="1.900"/><circle cx="18" cy="10.500" r="1.900"/><circle cx="9.500" cy="6.500" r="1.900"/><circle cx="14.500" cy="6.500" r="1.900"/>', 1),
   check: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'), plus: svg('<path d="M12 5v14M5 12h14"/>'), close: svg('<path d="m6 6 12 12M18 6 6 18"/>'),
   list: svg('<rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4.5V3h6v1.5M9 11h6M9 15.5h4"/>'), shirt: svg('<path d="M8 4 3 7.5 5 12l2.5-1V20h9v-9l2.5 1 2-4.5L16 4a4 4 0 0 1-8 0Z"/>'),
   map: svg('<ellipse cx="12" cy="16.5" rx="9" ry="3.7"/><path d="M12 13V6c-2-2.500-5-2-6 0M12 6c2-2.500 5-2 6 0"/>'), mail: svg('<rect x="3" y="5.5" width="18" height="13.5" rx="3"/><path d="m4 8 8 6 8-6"/>'),
@@ -26,6 +29,8 @@ const I = {
 
 let resting = false // the quest card was put away until the next visit
 let S, game, sheet = null, tab = 'mine', slot = 'hat', skip = 0, editing = null, draft = null, sure = null, who = 'me', lastSeen = 0, busy = false, version = 0
+let pet = null, adopt = { kind: null, coat: null }, sips = 0 // the animal being looked at, the one being chosen, and how much of the cup is gone
+const TREATS = { ...DRINKS, ...FOODS }
 let R = { room: null, part: null, picks: {} } // the room being worked on, and what is only being tried
 const mateId = () => S.me === 'a' ? 'b' : 'a', mine = () => S.players[S.me], mate = () => S.players[mateId()]
 const mateName = () => mate().name || mate().realName || 'Partner'
@@ -88,6 +93,18 @@ function hud() {
     $('#next').hidden = false
     $('#next').innerHTML = `<div class="what"><small>${room ? `${doneIn(rooms, at)} of ${room.parts.length} done` : `${ROOMS.filter(r => isFinished(rooms, r.id)).length} of ${ROOMS.length} rooms finished`}</small><p>${room ? room.name : 'Our new house'}</p></div><div class="do"><button class="btn main" ${room ? `data-do="room" data-room="${at}"` : 'data-open="reno"'}>${I.roller}${room ? 'Renovate' : 'Choose a room'}</button></div>`
   }
+  if (at === 'farm') {
+    const n = S.farm.animals.length
+    $('#next').hidden = false
+    $('#next').innerHTML = `<div class="what"><small>Our farm</small><p>${n ? `${n} friend${n === 1 ? '' : 's'}` : 'Ready for a first friend'}</p></div><div class="do"><button class="btn main" data-open="${n ? 'farm' : 'adopt'}">${I.paw}${n ? 'The barn' : 'Welcome one'}</button></div>`
+  }
+  if (at === 'play') {
+    const n = S.play.toys.length
+    $('#next').hidden = false
+    $('#next').innerHTML = `<div class="what"><small>${esc(kidName())}'s playground</small><p>${n ? `${n} thing${n === 1 ? '' : 's'} to play on` : 'Pick her first toy'}</p></div><div class="do"><button class="btn main" data-open="toys">${I.star}Toys</button></div>`
+  }
+  const cup = game.holding(), show = game.canSip() && (cup || game.me().sit)
+  $('#sip').hidden = !show; $('#sip').innerHTML = `${I.cup}${Object.hasOwn(FOODS, cup || '') ? 'Take a bite' : 'Take a sip'}`
   $('#nav').innerHTML = [['quests', I.list, 'Quests', 0], ['outfits', I.shirt, 'Outfits', 0], ['island', I.map, 'Island', 0], ['mail', I.mail, 'Mail', S.unread]]
     .map(([k, i, name, c]) => `<button data-open="${k}" aria-label="${name}${c ? `, ${c} waiting` : ''}">${i}<span>${name}</span>${c ? `<em>${c > 99 ? '99+' : c}</em>` : ''}</button>`).join('')
 }
@@ -110,7 +127,23 @@ function go(id) {
   const el = $('#veil'); clearTimeout(go.timer); el.classList.add('show'); play(id === 'home' || roomOf(id) || roomOf(game.at()) || id === 'quiet' || game.at() === 'home' || game.at() === 'quiet' ? 'door' : 'open')
   game.go(id); here(); hud(); go.timer = setTimeout(() => el.classList.remove('show'), 260)
 }
-function hold(item) { game.hold(item); here() }
+function hold(item) { sips = 0; game.hold(item); here(); hud() }
+function sip() {
+  const cup = game.holding(); if (!game.sip()) return
+  tell({ type: 'sip' }); if (!cup || ++sips < 5) return
+  setTimeout(() => { if (game.holding() !== cup) return; hold(null); play('pop'); toast(Object.hasOwn(FOODS, cup) ? 'All gone. Delicious.' : 'All gone. That was lovely.') }, 1900)
+}
+function busyWith(mode, secs, item, then) { game.doing(mode, secs, then, item); tell({ type: 'doing', mode, left: secs, item }) }
+const beast = (kind, coat, days) => still(`animal.${kind}.${coat}.${stageOf(days)}`, () => makeAnimal(kind, coat, stageOf(days)).root)
+const animal = id => S.farm.animals.find(a => a.id === id)
+const canGive = a => ANIMALS[a.kind].gives && a.days >= GROWN && a.gave !== S.farm.day
+const kindName = a => a.days >= GROWN ? ANIMALS[a.kind].name : ANIMALS[a.kind].baby
+const stock = () => `<div class="stock">${Object.entries(YIELD).map(([k, n]) => `<span><b>${S.farm.stock[k] || 0}</b> ${n.toLowerCase()}</span>`).join('')}</div>`
+const needs = o => Object.entries(o).map(([k, n]) => `${n} ${n === 1 && k === 'egg' ? 'egg' : YIELD[k].toLowerCase()}`).join(', ')
+const enough = o => Object.entries(o).every(([k, n]) => (S.farm.stock[k] || 0) >= n)
+const kidName = () => S.family.kid?.name || 'She'
+const VOICE = { hen: 'cluck', duck: 'duck', rabbit: 'hop', goat: 'goat', sheep: 'baa', cow: 'moo', donkey: 'neigh', camel: 'moo' }
+const heldFoot = () => { const held = game.holding(); return Object.hasOwn(TREATS, held || '') ? `<div class="foot"><button class="btn soft" data-do="finish">Finish it</button><button class="btn main" data-do="hand">${game.mate.near() ? `Hand it to ${esc(mateName())}` : `Send it to ${esc(mateName())}`}</button></div>` : '' }
 
 /* ---------- sheets ---------- */
 function open(name) {
@@ -184,15 +217,47 @@ const SHEETS = {
     }).join('')}</ul></div>`
   },
   mail() {
-    const say = { note: m => esc(m.body), hug: () => 'Sent you a hug', drink: m => `Made you ${DRINKS[m.body]?.a || 'a drink'}` }, icon = { note: I.mail, hug: I.heart, drink: I.cup }
+    const say = { note: m => esc(m.body), hug: () => 'Sent you a hug', drink: m => `Made you ${TREATS[m.body]?.a || 'a treat'}` }, icon = { note: I.mail, hug: I.heart, drink: I.cup }
     const when = at => { const m = Math.floor((Date.now() - new Date(at)) / 6e4); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) }
     return head('Mail') + `<form id="note"><input name="body" dir="auto" maxlength="280" placeholder="Write to ${esc(mateName())}" aria-label="Note to ${esc(mateName())}" autocomplete="off" enterkeyhint="send"><button class="btn main">Send</button><button type="button" class="btn soft hug" data-do="hug" aria-label="Send a hug">${I.heart}</button></form>
       <div class="body">${S.mail.length ? `<ul class="letters">${S.mail.map(m => `<li class="${m.kind}"><span class="badge">${icon[m.kind]}</span><div><p dir="auto">${say[m.kind](m)}</p><small>${esc(mateName())} · ${when(m.at)}</small></div></li>`).join('')}</ul>` : `<p class="empty">No mail yet. Notes and hugs from ${esc(mateName())} arrive here.</p>`}</div>`
   },
   coffee() {
-    const held = game.holding(), near = game.mate.near(), cup = Object.hasOwn(DRINKS, held || '')
+    const held = game.holding(), foot = heldFoot()
     return head('Coffee bar') + `<div class="body"><div class="menu">${Object.entries(DRINKS).map(([k, d]) => `<button class="item ${held === k ? 'on' : ''}" data-do="brew" data-drink="${k}"><img alt="" src="${picture({ species: mine().species, color: mine().color, look: mine().look, equipped: { back: k } }, 'back')}"><b>${d.name}</b></button>`).join('')}</div>
-      ${cup ? `<div class="foot"><button class="btn soft" data-do="finish">Finish it</button><button class="btn main" data-do="hand">${near ? `Hand it to ${esc(mateName())}` : `Send it to ${esc(mateName())}`}</button></div>` : '<p class="lead small">Pick one and it is made for you.</p>'}</div>`
+      ${foot || '<p class="lead small">Pick one and it is made for you.</p>'}</div>`
+  },
+  farm() {
+    const F = S.farm, l = F.animals, hungry = l.some(a => a.fed !== F.day), ready = l.some(canGive)
+    return head('Our farm', `<span class="chip">${I.pearl}<b>${mine().pearls}</b></span>`) + `<div class="body">${stock()}
+      ${l.length ? `<div class="pair wide"><button class="btn main" data-do="feed" ${hungry ? '' : 'disabled'}>${hungry ? 'Feed everyone' : 'Everyone has eaten'}</button><button class="btn soft" data-do="gather" ${ready ? '' : 'disabled'}>${ready ? 'Collect' : 'Nothing to collect'}</button></div>
+      <ul class="zones herd">${l.map(a => { const left = GROWN - a.days
+        return `<li class="on"><img alt="" src="${beast(a.kind, a.coat, a.days)}"><div><b dir="auto">${esc(a.name)}</b><span>${kindName(a)}${left > 0 ? `, grown after ${left} more feed${left === 1 ? '' : 's'}` : ''}</span></div><button class="btn soft small" data-do="meet" data-id="${esc(a.id)}" aria-label="Visit ${esc(a.name)}">Visit</button></li>` }).join('')}</ul>` : '<p class="empty">The barn is warm and waiting. Your first friend is a present.</p>'}
+      <button class="btn soft away" data-open="adopt">${I.plus}Welcome a new friend</button></div>`
+  },
+  toys() {
+    const own = S.play.toys, free = !own.length
+    return head(`Toys for ${esc(kidName())}`, `<span class="chip">${I.pearl}<b>${mine().pearls}</b></span>`) + `<div class="body"><p class="lead">${free ? 'Her first toy is a present. What would she like?' : 'Whichever of you gets it, it is hers for good.'}</p><ul class="zones herd">${Object.entries(TOYS).map(([id, o]) => { const on = own.includes(id), short = !free && o.price > mine().pearls
+      return `<li class="on"><img alt="" src="${still('toy.' + id, () => toyModel(id))}"><div><b>${o.name}</b><span>${o.text}</span></div>${on ? `<button class="btn soft small" data-do="playOn" data-toy="${id}" aria-label="Play on the ${o.name.toLowerCase()}">Play</button>` : `<button class="btn main small" data-do="toy" data-toy="${id}" ${short ? 'disabled' : ''} aria-label="${o.name}, ${free ? 'a present' : `${o.price} pearls`}">${free ? 'Choose' : `${I.pearl}${o.price}`}</button>`}</li>` }).join('')}</ul></div>`
+  },
+  adopt() {
+    const l = S.farm.animals, k = adopt.kind, A = k && ANIMALS[k], free = !l.length, short = k && !free && A.price > mine().pearls
+    if (!k) return head('A new friend', `<span class="chip">${I.pearl}<b>${mine().pearls}</b></span>`) + `<div class="body">${l.length >= MAX_ANIMALS ? '<p class="empty">The farm is full. Everyone has a cosy spot.</p>' : `<p class="lead">${free ? 'The first one is a present. Who will it be?' : 'They arrive as babies and grow as you both look after them.'}</p><div class="grid">${Object.entries(ANIMALS).map(([id, a]) => `<button class="item" data-do="choose" data-kind="${id}"><img alt="" src="${beast(id, a.coats[0], 0)}"><b>${a.name}</b><small>${free ? 'A present' : `${I.pearl}${a.price}`}</small></button>`).join('')}</div>`}</div>`
+    return head(A.name) + `<form class="body" id="adopt"><div class="grid">${A.coats.map(c => `<button type="button" class="item ${adopt.coat === c ? 'on' : ''}" data-do="coat" data-coat="${c}" aria-label="${c}" aria-pressed="${adopt.coat === c}"><img alt="" src="${beast(k, c, 0)}"></button>`).join('')}</div>
+      <label class="field">Name<input name="name" dir="auto" maxlength="20" required value="${esc(adopt.name || '')}" autocomplete="off" enterkeyhint="done"></label>
+      <p class="lead small">${A.gives ? `Grown up, ${A.name === 'Sheep' ? 'they give wool' : A.gives === 'egg' ? 'they lay eggs' : 'they give milk'}.` : ''}${A.ride ? ' You can ride them round the field.' : ''}${!A.gives && !A.ride ? 'Just for cuddles.' : ''}</p>
+      <div class="foot"><button type="button" class="btn soft" data-do="choose">Back</button><button class="btn main" ${short ? 'disabled' : ''}>${free ? 'Welcome home' : short ? `${A.price - mine().pearls} more pearls` : `Welcome home, ${A.price} pearls`}</button></div></form>`
+  },
+  animal() {
+    const a = animal(pet), A = ANIMALS[a.kind], left = GROWN - a.days, fed = a.fed === S.farm.day
+    return head(esc(a.name)) + `<div class="body"><div class="friend"><img alt="" src="${beast(a.kind, a.coat, a.days)}"><div><b>${kindName(a)}</b><span>${left > 0 ? `Grown after ${left} more day${left === 1 ? '' : 's'} of feeding` : A.gives ? `Gives ${YIELD[A.gives].toLowerCase()} once a day` : 'All grown up'}</span><i class="bar"><i style="width:${Math.min(1, a.days / GROWN) * 100}%"></i></i></div></div>
+      <div class="menu four"><button class="btn main" data-do="feed" data-id="${esc(a.id)}" ${fed ? 'disabled' : ''}>${fed ? 'Has eaten' : 'Feed'}</button><button class="btn soft" data-do="stroke">Pet</button>${A.gives ? `<button class="btn soft" data-do="gather" data-id="${esc(a.id)}" ${canGive(a) ? '' : 'disabled'}>${a.days < GROWN ? 'Still little' : canGive(a) ? `Collect ${YIELD[A.gives].toLowerCase()}` : 'Tomorrow'}</button>` : ''}${A.ride ? `<button class="btn soft" data-do="ride" ${left > 0 ? 'disabled' : ''}>${left > 0 ? 'Too little to ride' : 'Ride'}</button>` : ''}</div>
+      <form id="rename" class="line"><input name="name" dir="auto" maxlength="20" required value="${esc(a.name)}" aria-label="Name" autocomplete="off" enterkeyhint="done"><button class="btn soft">Rename</button></form></div>`
+  },
+  cook() {
+    const held = game.holding()
+    return head('From the farm') + `<div class="body">${stock()}<div class="menu">${Object.entries(FOODS).map(([k, f]) => `<button class="item ${held === k ? 'on' : ''}" data-do="cook" data-food="${k}" ${enough(f.needs) ? '' : 'disabled'}><img alt="" src="${picture({ species: mine().species, color: mine().color, look: mine().look, equipped: { back: k } }, 'back')}"><b>${f.name}</b><small>${needs(f.needs)}</small></button>`).join('')}</div>${heldFoot()}
+      <h3>From wool</h3><ul class="zones">${Object.entries(KEEPSAKES).map(([k, o]) => { const done = S.farm.made.includes(k); return `<li class="on ${done ? '' : 'todo'}"><span class="badge">${done ? I.check : I.heart}</span><div><b>${o.name}</b><span>${done ? o.text : needs(o.needs)}</span></div>${done ? '<small>Made</small>' : `<button class="btn soft small" data-do="make" data-item="${k}" ${enough(o.needs) ? '' : 'disabled'}>Make</button>`}</li>` }).join('')}</ul></div>`
   },
   home() {
     const names = { wall: 'Walls', floor: 'Floor', sofa: 'Sofa', rug: 'Rug' }, lights = { day: 'Daylight', warm: 'Warm', rosy: 'Rosy', stars: 'Fairy lights' }
@@ -297,11 +362,40 @@ const DO = {
   brew({ drink }) {
     play('brew'); hold(drink); game.steam(DRINKS[drink].steam); toast(`${DRINKS[drink].name}, just how you like it.`); draw()
   },
-  finish() { hold(null); play('pop'); open(null) },
+  finish() { open(null); sips = 4; sip() },
+  sip() { sip() },
+  playOn({ toy }) { open(null); if (game.at() !== 'play') go('play'); game.goNook('toy:' + toy) },
+  async toy({ toy }, b) {
+    if (S.play.toys.length && sure !== toy) { sure = toy; play('tap'); b.textContent = `Buy for ${TOYS[toy].price}`; return }
+    sure = null; if (!await act('toy-buy', { toy })) return
+    play('open'); open(null); if (game.at() !== 'play') go('play'); game.cheer(); toast(`${TOYS[toy].name} for ${kidName()}!`); setTimeout(() => game.goNook('toy:' + toy), 1200)
+  },
+  meet({ id }) { pet = id; play(VOICE[animal(id).kind]); open('animal') },
+  choose({ kind }) { adopt = { kind: kind || null, coat: kind ? ANIMALS[kind].coats[0] : null, name: $('#adopt')?.name.value || '' }; play('tap'); $('#sheet').dataset.name = ''; draw() },
+  coat({ coat }) { adopt.coat = coat; adopt.name = $('#adopt').name.value; play('pop'); draw() },
+  async feed({ id }) {
+    const some = S.farm.animals.filter(a => (!id || a.id === id) && a.fed !== S.farm.day), small = some.map(a => [a.id, stageOf(a.days)])
+    if (!await act('farm-feed', id ? { id } : {})) return
+    play('munch'); for (const a of some) { game.animal('feed', a.id); tell({ type: 'animal', id: a.id, kind: 'feed' }) }
+    const grew = small.map(([q, was]) => [animal(q), was]).filter(([a, was]) => stageOf(a.days) > was)
+    if (grew.length) { play('open'); toast(`${grew.map(([a]) => a.name).join(' and ')} grew a little today.`) } else toast(some.length === 1 ? `${some[0].name} loved that.` : 'Happy tummies, all of them.')
+  },
+  async gather({ id }) {
+    const was = { ...S.farm.stock }; if (!await act('farm-gather', id ? { id } : {})) return
+    const got = Object.keys(YIELD).map(k => [k, (S.farm.stock[k] || 0) - (was[k] || 0)]).filter(([, n]) => n > 0)
+    play('buy'); if (id) game.animal('pet', id, 'star'); toast(got.length ? `+${got.map(([k, n]) => `${n} ${n === 1 && k === 'egg' ? 'egg' : YIELD[k].toLowerCase()}`).join(', ')}` : 'Nothing new just now.')
+  },
+  stroke() { const a = animal(pet); play(VOICE[a.kind]); game.animal('pet', pet, 'love'); tell({ type: 'animal', id: pet, kind: 'love' }) },
+  ride() { const a = animal(pet); open(null); game.sitAt('ride:' + a.id) },
+  async cook({ food }) {
+    if (!await act('farm-cook', { food })) return
+    open(null); hold(null); play('brew'); busyWith('stir', 2.6, 'whisk', () => { hold(food); play('done'); game.steam('#fff4e3'); toast(`${FOODS[food].name}, still warm.`) })
+  },
+  async make({ item }) { if (await act('farm-make', { item })) { play('buy'); game.cheer(); toast(`${KEEPSAKES[item].name} is waiting at home.`) } },
   async hand() {
     const d = game.holding(), near = game.mate.near()
-    if (near) { hold(null); tell({ type: 'drink', drink: d }); game.mate.hold(d); play('hug'); game.mate.hearts(); open(null); return toast(`${mateName()} has ${DRINKS[d].a}.`) }
-    if (await act('mail', { kind: 'drink', body: d })) { hold(null); play('hug'); open(null); toast(`${DRINKS[d].name} is waiting for ${mateName()}.`) }
+    if (near) { hold(null); tell({ type: 'drink', drink: d }); game.mate.hold(d); play('hug'); game.mate.hearts(); open(null); return toast(`${mateName()} has ${TREATS[d].a}.`) }
+    if (await act('mail', { kind: 'drink', body: d })) { hold(null); play('hug'); open(null); toast(`${TREATS[d].name} is waiting for ${mateName()}.`) }
   },
   visit({ zone }) { open(null); if (game.at() !== 'isle') go('isle'); game.visit(zone); play('tap') },
   async hug() { if (await act('mail', { kind: 'hug' })) { play('hug'); game.hearts(); game.mate.hearts(); tell({ type: 'hug' }); toast(`Hug sent to ${mateName()}.`) } },
@@ -340,6 +434,10 @@ document.addEventListener('submit', async e => {
     if (await act('mail', { kind: 'note', body: d.body })) { play('hug'); toast(`Sent to ${mateName()}.`) }
     else if ($('#note')) $('#note').body.value = d.body
   }
+  if (f.id === 'adopt' && await act('farm-adopt', { kind: adopt.kind, coat: adopt.coat, name: d.name })) {
+    const a = S.farm.animals.at(-1); play('open'); open(null); if (game.at() !== 'farm') go('farm'); game.cheer(); return toast(`Welcome home, ${a.name}.`)
+  }
+  if (f.id === 'rename' && await act('farm-name', { id: pet, name: d.name })) { play('pop'); draw(); return toast('A lovely name.') }
   if (f.id === 'idea' && await act('idea', { room: R.room, picks: shown(), note: d.note })) { play('buy'); open('room'); return toast('Saved with your ideas.') }
   if (f.id === 'decorate' && await act('home', d)) { play('buy'); open(null); game.cheer(); return toast('It looks lovely.') }
   if (f.id === 'profile' && await (who === 'me' ? act('profile', d) : act('family', { ...d, who }))) { play('buy'); open(null); game.cheer() }
@@ -359,13 +457,26 @@ async function begin() {
   S = first
   game = makeGame($('#scene'), {
     tapOutside: () => { if (!sheet) return false; open(null); return true },
-    calm: v => document.body.classList.toggle('calm', v), // nothing asks for anything while they sit together
+    calm: (v, asleep) => { document.body.classList.toggle('calm', v); document.body.classList.toggle('dozing', !!asleep); if (game) hud() },
+    sip, // nothing asks for anything while they sit together
     move: m => tell({ type: 'go', ...m }),
     async use(kind, u) {
       if (kind === 'house') go('home')
       if (kind === 'wardrobe') open('outfits')
       if (kind === 'paint') { draft = homeOf(S.home); open('home') }
       if (kind === 'coffee' || kind === 'cafe') open('coffee')
+      if (kind === 'animal' && animal(u.id)) DO.meet(u)
+      if (kind === 'barn') open(S.farm.animals.length ? 'farm' : 'adopt')
+      if (kind === 'eggs') { play('cluck'); S.farm.animals.some(a => ANIMALS[a.kind].gives === 'egg' && canGive(a)) ? DO.gather({}) : toast('Warm straw, and no eggs just now.') }
+      if (kind === 'table' || kind === 'cook') open('cook')
+      if (kind === 'print') { play('brew'); toast('Printing…'); busyWith('type', 2.8, null, () => { hold('toy'); play('done'); toast('A little star, still warm from the printer.') }) }
+      if (kind === 'bakhoor') { play('calm'); game.world.incense = performance.now() + 9e4; tell({ type: 'bakhoor' }); toast('The house smells lovely.') }
+      if (kind === 'toypad') open('toys')
+      if (kind === 'busy') toast('Someone is there already.')
+      if (kind === 'nook') { play('kid'); tell({ type: 'nook', key: u.key }); if (u.toy) {
+        if (u.again) game.say(['Hehe!', 'Wheee!', 'Again!'][Math.floor(Math.random() * 3)]); else toast(`${kidName()} loves the ${TOYS[u.toy].name.toLowerCase()}.`)
+        if (u.treat && !u.again) setTimeout(() => { if (!game.playing(u.key)) return; game.say((S.family.kid.calls || {})[S.me] || 'For you!'); play('kid'); hold('strawcake'); toast(`${kidName()} made you a pretend cake. Take a bite!`) }, 12000)
+      } else toast(u.mode === 'lie' ? `Night night, ${S.family.kid?.name || 'little one'}.` : `${S.family.kid?.name || 'She'} is off to play.`) }
       if (kind === 'boat') open('island')
       if (kind === 'exit') game.at() === 'home' || u.back ? go(u.back || 'isle') : open('island')
       if (kind === 'door') go('quiet')
@@ -381,7 +492,7 @@ async function begin() {
       if (kind === 'mate') DO.hug()
       if (kind === 'kid') { play('kid'); game.say((S.family.kid.calls || {})[S.me] || 'Hehe!') }
       if (kind === 'cat') { play('purr'); game.catHearts(); if (S.gift && await act('gift')) { play('buy'); game.catHearts(true); game.floatText('+5 pearls'); toast(`${S.family.cat.name} brought you a little gift.`) } }
-      if (kind === 'sit') { play('calm'); here() }
+      if (kind === 'sit') { play(u.key === 'bath' || u.key === 'shower' ? 'splash' : u.key.startsWith('ride:') ? 'neigh' : 'calm'); here() }
       if (kind === 'locked') { const z = ZONES.find(q => q.id === u.zone); toast(`Something is hidden in the mist. ${stars(z.stars - S.stars)} to go.`) }
       if (kind === 'shell' && !S.shells.includes(u.n) && await act('shell', { n: u.n })) { play('pop'); game.floatText('+2 pearls'); game.burst(u.x, .4, u.z, ['#ffffff', '#ffd9e6'], 12) }
     },
@@ -398,7 +509,12 @@ async function begin() {
     if (m.type === 'hello' || m.type === 'here') game.mate.at(m)
     if (m.type === 'hello') here('here')
     if (m.type === 'go') game.mate.go(m.from, m.to, m.p)
-    if (m.type === 'drink' && Object.hasOwn(DRINKS, m.drink)) { hold(m.drink); play('hug'); game.hearts(); toast(`${mateName()} made you ${DRINKS[m.drink].a}.`) }
+    if (m.type === 'drink' && Object.hasOwn(TREATS, m.drink)) { hold(m.drink); play('hug'); game.hearts(); toast(`${mateName()} made you ${TREATS[m.drink].a}.`) }
+    if (m.type === 'sip') game.mate.sip()
+    if (m.type === 'doing') game.mate.doing(m)
+    if (m.type === 'nook' && game.mate.near()) game.nook(m.key)
+    if (m.type === 'animal') game.animal(m.kind === 'feed' ? 'feed' : 'pet', m.id, 'love')
+    if (m.type === 'bakhoor') game.world.incense = performance.now() + 9e4
     if (m.type === 'cheer') game.mate.cheer()
     if (m.type === 'hug') { game.hearts(); game.mate.hearts(); play('hug'); toast(`${mateName()} gave you a hug!`) }
   })

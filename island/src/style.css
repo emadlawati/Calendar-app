@@ -200,3 +200,25 @@ button.chip { min-height: 40px; font-weight: 700 }
 .chosen small { display: block; font-weight: 500; color: var(--soft-ink) }
 a.btn { text-decoration: none }
 .away { display: flex; margin-top: 12px }
+
+/* Sipping, dozing and the farm */
+#sip { align-self: center; box-shadow: var(--shadow); background: var(--paper) }
+#sip[hidden], .sheeted #sip { display: none }
+.float.zz { font-size: 22px; color: #8a7fc0; animation: zz 2.6s ease-out both }
+@keyframes zz { 0% { transform: translate(0, 0) scale(.5); opacity: 0 } 25% { opacity: 1 } 100% { transform: translate(26px, -64px) scale(1.25); opacity: 0 } }
+#scene { transition: filter 2.5s }
+.dozing #scene { filter: brightness(.8) saturate(.92) }
+.stock { display: flex; gap: 6px; margin-bottom: 12px }
+.stock span { flex: 1; padding: 8px 4px; border-radius: 16px; background: var(--sky); text-align: center; font-size: 14px; color: var(--soft-ink) }
+.stock b { font-size: 17px; color: var(--ink) }
+.pair.wide { margin-bottom: 10px }
+.herd img, .friend img { width: 58px; height: 58px; flex: none; border-radius: 16px; background: var(--sky) }
+.friend { display: flex; align-items: center; gap: 14px; margin-bottom: 14px }
+.friend img { width: 104px; height: 104px; border-radius: 24px }
+.friend div { flex: 1; min-width: 0; display: grid; gap: 2px }
+.friend b { font-size: 18px }
+.friend span { color: var(--soft-ink); font-size: 15px }
+.menu.four { grid-template-columns: repeat(2, 1fr) }
+.line { display: flex; gap: 8px; margin-top: 14px }
+.line input { flex: 1; min-width: 0 }
+.item:disabled { opacity: .55 }

@@ -15,11 +15,12 @@ test('the seats and favourite places can be reached', async () => {
 })
 
 const { installPlaces } = await import('../src/places.js')
-const stage = new THREE.Scene(), V = makeWorld(stage); V.setStars(99); V.addSpot('memory', -99, -99, .1); installPlaces(stage, V)
+const stage = new THREE.Scene(), V = makeWorld(stage); V.setStars(99); V.addSpot('memory', -99, -99, .1); installPlaces(stage, V); const { TOYS } = await import('../src/catalog.js'); V.setPlay({ toys: Object.keys(TOYS) })
 const stroll = (from, to) => { const w = { x: from[0], z: from[1], path: V.route(from, to) }; for (let i = 0; i < 2400 && V.advance(w, 1 / 60) !== 'arrived'; i++); return Math.hypot(w.x - to[0], w.z - to[1]) }
 for (const id of ['isle', ...V.placeIds]) test(`everything can be reached: ${id}`, () => {
   const start = V.go(id), bad = []
-  for (const [key, s] of Object.entries(V.seats)) if (s.place === id) for (const [i, to] of [...(s.from || s.at), s.kid].entries()) { const d = stroll(start, to); if (d > .3) bad.push(`${key} ${i} by ${d.toFixed(2)}`) }
+  for (const [key, s] of Object.entries(V.seats)) if (s.place === id) for (const [i, to] of [...(s.from || s.at), s.kid].filter(Boolean).entries()) { const d = stroll(start, to); if (d > .3) bad.push(`${key} ${i} by ${d.toFixed(2)}`) }
+  for (const [key, s] of Object.entries(V.nooks)) if (s.place === id) { const d = stroll(start, s.from); if (d > .3) bad.push(`${key} by ${d.toFixed(2)}`) }
   for (const h of V.hits) {
     const u = h.userData; if ((u.place || 'isle') !== id || u.kind === 'seat' || (id === 'isle' && !u.to)) continue
     const l = Math.hypot(start[0] - u.x, start[1] - u.z) || 1, g = u.gap || (u.kind === 'tree' ? 1.2 : 1), to = u.to || [u.x + (start[0] - u.x) / l * g, u.z + (start[1] - u.z) / l * g]

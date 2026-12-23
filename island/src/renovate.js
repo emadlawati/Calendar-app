@@ -131,7 +131,37 @@ const FIXED = {
     build(s) { plant(s, 3.3, -2.5, 1.15) } },
 }
 
-export function installRenovation(world, BUILD, { start, outdoors, pair }) {
+// What each finished piece is for. Unfinished ones open the renovation instead.
+const USES = {
+  'bathroom.bath': v => ({ seat: v === 'walkin' ? 'shower' : 'bath' }), 'bathroom.mirror': () => ({ kind: 'wardrobe' }),
+  'bedroom.bed': () => ({ seat: 'newbed' }), 'bedroom.bedding': (v, all) => all.bed && { seat: 'newbed' },
+  'office.desk': () => ({ seat: 'newdesk' }), 'office.corner': v => v === 'printer' ? { kind: 'print' } : { seat: v },
+  'nursery.bed': () => ({ nook: 'newcot' }), 'nursery.play': v => ({ nook: v }),
+  'living.feature': v => v === 'majlis' ? { seat: 'majlis' } : v === 'fireplace' ? { seat: 'hearth' } : { kind: 'books' },
+  'kitchen.counter': () => ({ kind: 'cook' }), 'kitchen.cabinet': () => ({ kind: 'cook' }),
+}
+const SPOTS = { // where to sit, lie, soak or work in each room
+  bathroom(P) {
+    const one = { one: true, from: [[2.1, -.8], [2.1, -.8]], view: { x: 1.7, z: -1.4 }, kid: [.7, -.3], bare: true }
+    P.sit('bath', { ...one, at: [[2.2, -2.02], [2.2, -2.02]], face: [.1, .1], y: .1, suds: true }); P.sit('shower', { ...one, at: [[2.1, -2.35], [2.1, -2.35]], face: [0, 0], y: .11, mode: 'wash', suds: true })
+  },
+  bedroom(P, { sleepers }) { P.sit('newbed', { ...sleepers(0, -1.42, .6, .57), from: [[-1.9, -.6], [1.9, -.6]], view: { x: 0, z: -1.2 }, kid: [1.2, .3] }) },
+  office(P) {
+    const right = { one: true, from: [[2.2, -.9], [2.2, -.9]], view: { x: 1.8, z: -1.6 }, kid: [.7, -.2] }
+    P.sit('newdesk', { one: true, at: [[-1.5, -1.78], [-1.5, -1.78]], face: [PI, PI], y: .36, mode: 'type', from: [[-2.6, -1.4], [-2.6, -1.4]], view: { x: -1.2, z: -1.6 }, kid: [-.4, -.4] })
+    P.sit('gaming', { ...right, at: [[2.3, B + 1.24], [2.3, B + 1.24]], face: [PI, PI], y: .36, mode: 'type' }); P.sit('reading', { ...right, at: [[2.4, B + .72], [2.4, B + .72]], face: [-.15, -.15], y: .3, item: 'book' }); P.sit('weights', { ...right, at: [[2.4, B + 1.05], [2.4, B + 1.05]], face: [-.1, -.1], y: .28, mode: 'lift', item: 'weights', copy: true, kidFace: -.1 })
+  },
+  living(P, { pair }) {
+    P.sit('majlis', { ...pair(0, B + .66, 0, .52, .17, 1), from: [[-.52, -1.75], [.52, -1.75]], kid: [1.6, -1.4] })
+    P.sit('hearth', { at: [[-.8, -1.75], [.8, -1.75]], face: [1.1, -1.1], y: 0, from: [[-.8, -1.55], [.8, -1.55]], view: { x: 0, z: -1.6 }, kid: [0, -1.4], kidFace: 0 })
+  },
+  nursery(P) {
+    P.nook('newcot', { from: [-1.1, -1.3], at: () => [-2.4, P.cot === 'cot' ? .54 : .64, -1.42, 0], mode: 'lie' }); const near = [2.2, -.5]
+    P.nook('tent', { from: near, at: [2.4, 0, -1.25, -.2], mode: 'sit', play: true }); P.nook('kitchenette', { from: near, at: [2.1, 0, -1.95, PI], mode: 'stir', play: true }); P.nook('rocker', { from: near, at: [2.4, 1.06, -2, -.6], mode: 'sit', play: true, rock: true })
+  },
+}
+
+export function installRenovation(world, BUILD, { start, outdoors, pair, sleepers, covers }) {
   const built = {}; let saved = {}, trial = null
   const picks = id => ({ ...saved.rooms?.[id], ...(trial?.room === id ? trial.picks : {}) })
 
@@ -149,6 +179,8 @@ export function installRenovation(world, BUILD, { start, outdoors, pair }) {
     for (const b of fix.block) P.block(...b); for (const c of fix.solid) P.solid(...c)
     P.solid(-3.3, 2.2, .5); P.solid(3.3, 2.1, .5)
     for (const [part, x, y, z, r, to] of fix.hits) P.hit('piece', x, y, z, r, { room: id, part, to })
+    P.sit = (key, s) => { world.seats[key] = { place: id, ...s } }; SPOTS[id]?.(P, { pair, sleepers })
+    const quilt = new THREE.MeshToonMaterial({ color: '#ffffff' }); if (id === 'bedroom') covers(P, 'newbed', 0, -1.52, .6, .58, quilt)
     P.hit('piece', -3.3, .5, 2.2, .6, { room: id, part: 'floor', to: [-2.4, 2.2] }) // the boxes and paint pots
     P.hit('exit', 0, .1, D / 2 - .3, .75, { to: [0, D / 2 - .75], back: 'newhouse' })
     if (id === 'living') P.seat('newsofa', { ...pair(-3.05, .3, PI / 2, .5, .3, 1.25), view: { x: -2.2, z: .4 }, kid: [-1.7, 1.9], kidFace: -PI / 2 }, -3.2, .7, .3, 1.15)
@@ -161,14 +193,15 @@ export function installRenovation(world, BUILD, { start, outdoors, pair }) {
     const slots = {}, wipe = g => { g.traverse(m => { if (m.isMesh) m.geometry.dispose() }); g.clear() }
     const put = (key, sign, make) => { const q = slots[key] ||= { g: group(P.g) }; if (q.sign === sign) return; q.sign = sign; wipe(q.g); make(q.g) }
     P.paint = () => {
-      const all = picks(id), done = doneIn({ [id]: all }, id), full = done === roomOf(id).parts.length
+      const all = picks(id); if (id === 'bedroom') quilt.color.copy(new THREE.Color(all.bedding ? tint(all.bedding) : '#efe9e5')); P.cot = all.bed
+      const done = doneIn({ [id]: all }, id), full = done === roomOf(id).parts.length
       for (const { id: part } of roomOf(id).parts) {
         const v = all[part]
         put(part, v + (part === 'bath' ? all.metal : ''), g => { if (surfaces[part]) return surfaces[part](g, v); const s = group(g); PIECES[id][part](s, v, g, all); bake(s) })
       }
       put('work', String(full), g => { const s = group(g)
         if (full) { plant(s, -3.4, 2.3, 1.1); plant(s, 3.4, 2.2, .85, '#cfe0d8') }
-        else { box(s, .8, .6, .65, '#d9b48c', [-3.3, .3, 2.2], .02); box(s, .82, .05, .14, '#efd9b8', [-3.3, .6, 2.2], .01); box(s, .55, .42, .5, '#cfa678', [-3.2, .82, 2.2], .02, [0, .3, 0]); [['#8cc9ee', 3, 2], ['#f58bb0', 3.45, 1.8], ['#8fd8c0', 3.4, 2.4]].forEach(([c, x, z]) => { add(s, G.cyl(.17, .16, .3, 16), '#dfe5ea', [x, .15, z]); add(s, G.cyl(.15, .15, .02, 16), c, [x, .31, z]) }); add(s, G.cyl(.02, .02, .4, 6), WOOD, [3.05, .45, 2], 1, [0, 0, -.5]); for (const a of [-.22, .22]) box(s, .06, 1.7, .06, '#e5b65a', [3.75, .85, 1.1 + a], .02, [0, 0, .12]); for (let i = 0; i < 5; i++) box(s, .06, .05, .42, '#e5b65a', [3.83 - i * .035, .3 + i * .3, 1.1], .01) }
+        else { box(s, .8, .6, .65, '#d9b48c', [-3.3, .3, 2.2], .02); box(s, .82, .05, .14, '#efd9b8', [-3.3, .6, 2.2], .01); if (id !== 'living') box(s, .55, .42, .5, '#cfa678', [-3.2, .82, 2.2], .02, [0, .3, 0]); [['#8cc9ee', 3, 2], ['#f58bb0', 3.45, 1.8], ['#8fd8c0', 3.4, 2.4]].forEach(([c, x, z]) => { add(s, G.cyl(.17, .16, .3, 16), '#dfe5ea', [x, .15, z]); add(s, G.cyl(.15, .15, .02, 16), c, [x, .31, z]) }); add(s, G.cyl(.02, .02, .4, 6), WOOD, [3.05, .45, 2], 1, [0, 0, -.5]); for (const a of [-.22, .22]) box(s, .06, 1.7, .06, '#e5b65a', [3.75, .85, 1.1 + a], .02, [0, 0, .12]); for (let i = 0; i < 5; i++) box(s, .06, .05, .42, '#e5b65a', [3.83 - i * .035, .3 + i * .3, 1.1], .01) }
         bake(s) })
       P.room = all.light ? { hemi: ['#fffaf3', 1.75], sun: ['#fff4e4', 1.6] } : { hemi: ['#f1ecec', 1.6], sun: ['#fff6ec', 1.35] }; if (world.at === id) world.relight()
     }
@@ -203,6 +236,8 @@ export function installRenovation(world, BUILD, { start, outdoors, pair }) {
     }
     return P
   }
+  /** What tapping a piece does once it is finished, or null while there is still work to do. */
+  world.useOf = (room, part) => { const all = saved.rooms?.[room]; return all?.[part] && USES[`${room}.${part}`]?.(all[part], all) || null }
   /** What is in place now. */
   world.setReno = (reno, bricks) => { saved = { ...reno, bricks }; for (const id in built) if (world.at === id) built[id].paint() }
   /** Show something without keeping it: { room, picks }, or null. */

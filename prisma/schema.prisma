@@ -466,6 +466,10 @@ model IslandState {
   bricks     Int       @default(6)
   // The new house: { rooms, likes, ideas }. See island/src/catalog.js.
   renovation Json      @default("{}")
+  // The farm: { animals, stock, made }. See ANIMALS in the same file.
+  farm       Json      @default("{}")
+  // The little one's playground: { toys }.
+  play       Json      @default("{}")
 }
 
 model IslandPlayer {

@@ -17,7 +17,7 @@ export const SPOTS = [
   { x: 6.2, z: 2.9, ry: .3, mode: 'sleep', zone: 'picnic', from: [5.4, 4.2] }, // on the cake blanket
   { x: -4.4, z: -3.2, y: .16, ry: .4, mode: 'sleep', zone: 'garden', from: [-4.2, -1.7] }, // in the tulips
   { x: -.6, z: 9.9, ry: 0, mode: 'sit' }, // watching the sea
-  { place: 'home', x: 3.35, z: -1.5, y: .68, ry: .4, mode: 'sleep', from: [1.7, -1] }, // on the bed
+  { place: 'home', x: 3.35, z: -1.06, y: .68, ry: 1.2, mode: 'sleep', from: [3, -.25] }, // at the foot of the bed
   { place: 'home', x: -3, z: -2.5, y: .74, ry: .5, mode: 'loaf', from: [-3.4, -1.5] }, // on the arm of the sofa
 ]
 const GIFT_SPOT = { x: -1.55, z: 1.9, ry: .7, mode: 'sit' }
@@ -75,7 +75,34 @@ export function makeFamily(scene, world, labels) {
   }
   const near = (w, x, z) => Math.hypot(w.x - x, w.z - z)
 
+  // Up on something with them: the free place, or snuggled in the middle once both are there
+  let clock = 0
+  const perch = lead => {
+    if (kid.task) { const s = world.nooks[kid.task], [x, y, z, face, mode, pitch] = typeof s.at === 'function' ? s.at(kid.up ? kid.cosy : 0, clock) : s.at; return { from: s.from, x, y, z, face, mode: mode || s.mode, rock: s.rock, live: s.live, pitch } }
+    const s = lead.sit && world.seats[lead.sit]; if (!s?.lap || s.place !== world.at) return null
+    const from = s.from[1], free = s.mode === 'lie' ? -1 : [0, 1].find(n => !world.taken(lead.sit, n)) ?? -1
+    return free < 0 ? { from, x: s.lap[0], y: s.lap[1], z: s.lap[2], face: s.lap[3], mode: s.mode || 'sit' } : { from: s.from[free], x: s.at[free][0], y: s.y + .17, z: s.at[free][1], face: s.face[free], mode: s.mode || 'sit' }
+  }
   function kidStep(dt, t, lead, asleepTime) {
+    clock = t
+    if (world.at === 'play' && !kid.task && kid.still > 7 && !lead.sit && world.toys().length) { const all = world.toys(); send('toy:' + all[Math.floor(Date.now() / 45e3) % all.length]) } // off to play by herself
+    const p = perch(lead), slide = (x, z) => { const k = Math.min(1, dt * (kid.up && p?.live && kid.cosy > .4 ? 40 : 6)); kid.x += (x - kid.x) * k; kid.z += (z - kid.z) * k }
+    if (kid.task && kid.up) { if ((kid.left -= dt) < 0) kid.task = null }
+    if (kid.up && (!p || kid.swap)) { // climb down first
+      slide(...kid.down); kid.mode = 'walk'; kid.quick = false; kid.high = 0; kid.pitch = 0; if (near(kid, ...kid.down) < .12) kid.up = kid.swap = false; else return
+    }
+    if (p) {
+      kid.clap = Math.max(0, kid.clap - dt); kid.talk = Math.max(0, kid.talk - dt); kid.wait = (kid.wait || 0) - dt; kid.still = 0
+      if (kid.up) {
+        slide(p.x, p.z); kid.high = p.y; turn(kid, p.face, dt * (p.live ? 10 : 6)); kid.pitch = p.pitch || 0; kid.quick = p.live
+        kid.mode = kid.clap ? 'clap' : p.mode === 'sit' && asleepTime && !kid.task && !kid.talk && kid.cosy > 25 ? 'sleep' : p.mode; kid.cosy += dt; kid.rock = p.rock; return
+      }
+      kid.tries = (kid.tries || 0) + dt
+      if (near(kid, ...p.from) < .55 || kid.tries > 9) { kid.up = true; kid.down = kid.at = p.from; kid.path = []; kid.tries = kid.cosy = 0; return }
+      if (kid.wait <= 0) { kid.wait = 1.5; kid.path = world.route([kid.x, kid.z], p.from) }
+      kid.mode = step(kid, dt, kid.task ? .8 : .62) ? 'walk' : 'idle'; return
+    }
+    kid.tries = 0
     kid.clap = Math.max(0, kid.clap - dt); kid.talk = Math.max(0, kid.talk - dt); kid.wait = (kid.wait || 0) - dt
     const d = near(kid, lead.x, lead.z), hers = lead.sit && world.seats[lead.sit]
     if (hers?.kid) { // her own place beside them
@@ -88,7 +115,7 @@ export function makeFamily(scene, world, labels) {
     const walk = !kid.clap && step(kid, dt, d > 6 ? 1 : .62)
     kid.still = walk || kid.clap || kid.talk ? 0 : kid.still + dt
     if (!walk && kid.still < 20) turn(kid, hers?.kidFace ?? Math.atan2(lead.x - kid.x, lead.z - kid.z), dt * 3)
-    kid.mode = walk ? 'walk' : kid.clap ? 'clap' : kid.still > (asleepTime ? 14 : 55) ? 'sleep' : kid.still > 12 || (lead.sit && kid.still > 1) ? 'sit' : 'idle'
+    kid.mode = walk ? 'walk' : kid.clap ? 'clap' : kid.still > (asleepTime ? 14 : 55) ? 'sleep' : kid.still > 12 || (lead.sit && kid.still > 1) ? hers?.copy ? 'lift' : 'sit' : 'idle' // she lifts weights when they do
   }
   const pick = () => {
     if (cat.gift) return GIFT_SPOT
@@ -111,6 +138,7 @@ export function makeFamily(scene, world, labels) {
     cat.mode = walk ? 'walk' : cat.happy ? 'sit' : cat.path.length ? 'stand' : s.mode
   }
 
+  function send(key) { const s = world.nooks[key]; if (!kid.on || s?.place !== world.at) return; if (kid.task !== key && kid.up) kid.down = kid.at || kid.down; if (kid.task !== key) { kid.task = key; kid.wait = 0; kid.path = []; kid.swap = kid.up } kid.left = s.play ? 40 : 240 }
   const show = (w, on) => { w.on = on; w.char.root.visible = on }
   return {
     kid, cat, yami,
@@ -134,18 +162,21 @@ export function makeFamily(scene, world, labels) {
         if (!here) continue
         if (w.posed) { w.posed = false; if (w === cat) parcel.visible = !!cat.gift }
         if (w === kid) kidStep(dt, t, lead, world.night > .8); else if (w === cat) catStep(dt); else w.mode = lead.sit === 'memory' ? 'sit' : 'loaf'
-        const ground = w === yami ? .15 : w === cat && cat.up ? cat.spot.y || 0 : world.height(w.x, w.z)
-        w.y += (ground - w.y) * Math.min(1, dt * 9)
-        w.char.root.position.set(w.x, w.y, w.z); w.char.root.rotation.y = w.yaw; w.char.root.scale.setScalar(w === kid ? kid.size : .92)
+        const ground = w === yami ? .15 : w === cat && cat.up ? cat.spot.y || 0 : w === kid && kid.up ? kid.high ?? 0 : world.height(w.x, w.z)
+        w.y += (ground - w.y) * Math.min(1, dt * (w === kid && kid.up && kid.quick && kid.cosy > .4 ? 40 : 9))
+        w.char.root.position.set(w.x, w.y, w.z); w.char.root.rotation.set(w === kid && kid.up ? kid.rock ? Math.sin(t * 2.6) * .16 : kid.pitch || 0 : 0, w.yaw, 0); w.char.root.scale.setScalar(w === kid ? kid.size : .92)
         w.char.update(t, w.mode, dt)
       }
     },
     reachCat: () => cat.up ? cat.spot.from : null,
     pet(x, z) { cat.path = []; cat.touched = 3; cat.happy = 7; if (!cat.up) cat.yaw = Math.atan2(x - cat.x, z - cat.z) },
     clap() { if (kid.on) { kid.clap = 2.6; kid.path = []; kid.still = 0 } },
-    talk(text) { if (kid.on) { kid.say.textContent = text; kid.talk = 2.6; kid.path = []; kid.still = 0 } },
+    talk(text) { if (kid.on) { kid.say.textContent = text; kid.talk = 2.6; kid.path = []; kid.still = 0; if (!world.nooks[kid.task]?.play) kid.task = null } },
+    /** Off to her cot, or to play. Tapping her brings her back. */
+    send,
+    wake() { kid.task = null },
     call(x, z) { if (kid.on) kid.path = world.route([kid.x, kid.z], [x, z]) },
-    arrive(x, z) { kid.x = x + .8; kid.z = z + .2; kid.path = []; kid.still = 0; cat.spot = null },
+    arrive(x, z) { kid.x = x + .8; kid.z = z + .2; kid.path = []; kid.still = 0; kid.task = null; kid.up = kid.swap = false; kid.char.root.rotation.set(0, 0, 0); cat.spot = null },
     unseat() { if (kid.on) kid.still = 0 },
   }
 }

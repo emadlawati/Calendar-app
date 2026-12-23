@@ -84,7 +84,7 @@ function bridge(parent, b) {
 
 export function makeWorld(stage) {
   const scene = group(stage) // everything on the island itself; hidden while somewhere else
-  const W = { isle: scene, solids: [], hits: [], anim: [], open: new Set(), night: 0, shells: [] }
+  const W = { isle: scene, solids: [], hits: [], anim: [], open: new Set(), night: 0, shells: [], seats: {}, nooks: {} }
   const rand = rng(77)
   const hit = (kind, x, y, z, r, data = {}) => {
     const m = new THREE.Mesh(G.ball(), new THREE.MeshBasicMaterial())
@@ -292,6 +292,8 @@ export function makeWorld(stage) {
       const w = group(g, [6.7, 2.8, -5], .33)
       for (const x of [-.6, .6]) add(w, G.cyl(.02, .02, 2.2, 6), '#fff3e6', [x, -1.1, 0])
       add(w, G.box(1.5, .1, .5, .05), '#f58bb0', [0, -2.2, 0]); W.anim.push(t => { w.rotation.x = Math.sin(t * 1.5) * .22 })
+      const at = new THREE.Vector3(); hit('seat', 6.7, .9, -4.9, 1.05, { key: 'swing', zone: 'swing' })
+      W.seats.swing = { place: 'isle', from: [[6.7, -3.7], [7.5, -3.6]], kid: [6.1, -2.7], view: { x: 6.7, z: -4.6 }, move: n => { w.updateWorldMatrix(true, false); at.set(n ? .36 : -.36, -2.33, .02).applyMatrix4(w.matrixWorld); return [at.x, at.y, at.z, .33] } }
     },
     lighthouse(g) {
       const s = group(g, [9.5, 0, -20])
@@ -313,6 +315,8 @@ export function makeWorld(stage) {
         add(h, G.cyl(.02, .02, 2, 6), '#ffd05c', [0, .6, 0]); return bake(h)
       })
       W.anim.push(t => { r.rotation.y = t * .5; hs.forEach((h, i) => { h.position.y = .85 + Math.sin(t * 2 + i * 2.5) * .16 }) })
+      const at = new THREE.Vector3(), to = new THREE.Vector3(); hit('seat', -6.8, 1.1, -6.4, 1.7, { key: 'carousel', zone: 'carousel' })
+      W.seats.carousel = { place: 'isle', from: [[-7.4, -4], [-6.2, -4]], kid: [-6, -3.3], view: { x: -6.8, z: -6 }, move: n => { const h = hs[n ? 1 : 0]; h.updateWorldMatrix(true, false); at.set(0, .02, -.06).applyMatrix4(h.matrixWorld); to.set(0, .02, .94).applyMatrix4(h.matrixWorld); return [at.x, at.y, at.z, Math.atan2(to.x - at.x, to.z - at.z)] } }
     },
     castle(g) {
       const s = group(g, [-9, 3, -34], .2, 1.6)
