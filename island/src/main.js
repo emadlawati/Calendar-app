@@ -178,7 +178,7 @@ const SHEETS = {
     return head('Island', `<span class="chip">${I.star}<b>${S.stars}</b></span>`) + `<div class="body"><h3>Places</h3><ul class="zones">${[isle, ...PLACES].map(p => {
       const on = S.stars >= p.stars, now = at === p.id || (p.id === 'squ' && at === 'quiet') || (p.id === 'newhouse' && !!roomOf(at))
       return `<li class="${on ? 'on' : ''}"><span class="badge">${on ? I.boat : I.lock}</span><div><b>${p.name}</b><span>${on ? p.text : `${stars(p.stars - S.stars)} to go`}</span></div>${now ? '<small>You are here</small>' : on ? `<button class="btn soft small" data-do="go" data-place="${p.id}" aria-label="Go to ${p.name}">Go</button>` : ''}</li>`
-    }).join('')}</ul><h3>In the garden</h3><p class="lead">Finish shared quests to earn stars and grow the island.</p><ul class="zones">${ZONES.map(z => {
+    }).join('')}</ul><a class="btn soft away" href="/">Back to the calendar</a><h3>In the garden</h3><p class="lead">Finish shared quests to earn stars and grow the island.</p><ul class="zones">${ZONES.map(z => {
       const on = S.stars >= z.stars
       return `<li class="${on ? 'on' : ''}"><span class="badge">${on ? I.check : I.lock}</span><div><b>${z.name}</b><span>${on ? z.text : `${stars(z.stars - S.stars)} to go`}</span></div>${on ? `<button class="btn soft small" data-do="visit" data-zone="${z.id}" aria-label="Look at ${z.name}">Look</button>` : ''}</li>`
     }).join('')}</ul></div>`

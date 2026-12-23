@@ -68,7 +68,7 @@ function Marker({ active }: { active: boolean }) {
 }
 
 function DrawerPanel({ active, onNavigate }: { active: ShelfSection; onNavigate?: () => void }) {
-  const { logout, couple } = useSession();
+  const { logout, couple, island } = useSession();
   const { theme, definition } = useTheme();
   const NAV = navFor(definition.words);
   const dw = definition.words;
@@ -157,6 +157,24 @@ function DrawerPanel({ active, onNavigate }: { active: ShelfSection; onNavigate?
             </Link>
           );
         })}
+        {/* The island is its own small site, so this is a full page load, not a Link. */}
+        {island && (
+          <a
+            href="/island"
+            className="flex items-center gap-4 px-6 py-[18px]"
+            style={{
+              borderBottom: theme === "coffee" ? "none" : "1px solid rgba(247,245,236,.12)",
+              borderRadius: theme === "coffee" ? 12 : 0,
+              margin: theme === "coffee" ? "2px 10px" : undefined,
+              padding: theme === "coffee" ? "14px 16px" : undefined,
+            }}
+          >
+            <Marker active={false} />
+            <span className="rr-display flex-1" style={{ fontSize: 21, color: "var(--on-dark)", fontWeight: 500 }}>
+              Our Island
+            </span>
+          </a>
+        )}
       </nav>
 
       {/* The streak, in the theme's words — held blank until the streak is known, so

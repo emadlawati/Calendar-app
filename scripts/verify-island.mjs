@@ -59,6 +59,10 @@ try {
   check("her API call is a 404 too", (await isle(A.her)).status === 404);
   check("signed out goes to sign-in", (await http(null, "GET", "/island")).status === 307);
   check("a family without an island has none", (await http(B.him, "GET", "/island")).status === 404 && (await isle(B.him)).status === 404);
+  const menu = async (who) => (await http(who, "GET", "/api/auth/me")).body;
+  check("the calendar's menu offers it to him, not to her", (await menu(A.him)).island === true && (await menu(A.her)).island === false);
+  const without = await menu(B.him);
+  check("nor to a family without one, who sign in as before", without.island === false && without.user === "Husband", without);
   const home = await http(A.her, "GET", "/api/tasks");
   check("the ledger never mentions it", !/island/i.test(JSON.stringify(home.body)));
 
@@ -184,6 +188,7 @@ try {
   await p.islandState.update({ where: { coupleId: A.id }, data: { revealedAt: new Date() } });
   s = (await isle(A.her)).body;
   check("now she can open it", (await http(A.her, "GET", "/island")).status === 200 && s.me === "b");
+  check("and her menu has it", (await menu(A.her)).island === true);
   check("his note and his karak were waiting", s.unread === 2 && s.mail[0].body === "karak" && s.mail[1].body === "Welcome", s.mail);
   check("and so was everything finished since it opened", s.parcel.length === 5, s.parcel);
 

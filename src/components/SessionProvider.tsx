@@ -24,6 +24,8 @@ interface SessionState {
   user: User | null;
   email: string | null;
   couple: CoupleInfo | null;
+  /** This family has an island, and this person may open it. */
+  island: boolean;
   isLoading: boolean;
   logout: () => Promise<void>;
   refresh: () => void;
@@ -33,6 +35,7 @@ const SessionContext = createContext<SessionState>({
   user: null,
   email: null,
   couple: null,
+  island: false,
   isLoading: true,
   logout: async () => {},
   refresh: async () => {},
@@ -56,6 +59,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [email, setEmail] = useState<string | null>(null);
   const [couple, setCouple] = useState<CoupleInfo | null>(null);
+  const [island, setIsland] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   const load = useCallback((done?: () => void) => {
@@ -65,6 +69,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setUser(data.user);
         setEmail(data.email);
         setCouple(data.couple ?? null);
+        setIsland(data.island === true);
       })
       .catch(() => {
         setUser(null);
@@ -93,7 +98,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <SessionContext.Provider value={{ user, email, couple, isLoading, logout, refresh: load }}>
+    <SessionContext.Provider value={{ user, email, couple, island, isLoading, logout, refresh: load }}>
       {children}
     </SessionContext.Provider>
   );

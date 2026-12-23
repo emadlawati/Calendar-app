@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 export const dynamic = "force-dynamic";
 import { getSession } from "@/lib/session";
 import { systemPrisma } from "@/lib/prisma";
+import { islandOpenTo } from "@/lib/island";
 
 export async function GET() {
   const session = await getSession();
@@ -32,6 +33,8 @@ export async function GET() {
   return NextResponse.json({
     user: session.userId,
     email: session.email,
+    // Only a hint for the menu; /island decides again for itself. Never worth failing the session over.
+    island: await islandOpenTo(session.userId).catch(() => false),
     couple: {
       id: couple.id,
       displayName: couple.displayName,
