@@ -1,0 +1,21 @@
+let ctx, muted = localStorage.getItem('island-muted') === '1'
+export const isMuted = () => muted
+export const toggleMute = () => { muted = !muted; localStorage.setItem('island-muted', muted ? '1' : '0') }
+const TUNES = {
+  tap: [[660, 0]], pop: [[520, 0], [780, .05]], done: [[523, 0], [659, .08], [784, .16], [1047, .26]],
+  buy: [[784, 0], [988, .08], [1319, .16]], open: [[523, 0], [659, .1], [784, .2], [1047, .3], [1319, .42], [1568, .56]],
+  hug: [[659, 0], [880, .12]], duck: [[330, 0], [290, .1]], no: [[300, 0], [250, .1]],
+}
+export function play(name) {
+  if (muted) return
+  try {
+    ctx ||= new AudioContext()
+    if (ctx.state === 'suspended') ctx.resume()
+    for (const [f, d] of TUNES[name] || []) {
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + d
+      o.type = name === 'duck' ? 'sawtooth' : 'triangle'; o.frequency.value = f
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.11, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + .38)
+      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + .4)
+    }
+  } catch { /* sound is optional */ }
+}

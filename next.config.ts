@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   // production while working perfectly in dev.
   outputFileTracingIncludes: {
     "/api/widget/[token]": ["./src/lib/fonts/**"],
+    // Read at runtime by the route, for the same reason.
+    "/island": ["./island/dist/index.html"],
   },
 };
 

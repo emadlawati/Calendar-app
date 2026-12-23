@@ -61,6 +61,11 @@ model Couple {
   feedTokens           FeedToken[]
   tasks                Task[]
   taskSeries           TaskSeries[]
+  islandState          IslandState?
+  islandPlayers        IslandPlayer[]
+  islandOwned          IslandOwned[]
+  islandRewards        IslandReward[]
+  islandMail           IslandMail[]
 }
 
 /**
@@ -154,6 +159,7 @@ model Task {
   seriesId    String?
   series      TaskSeries? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
   notifiedDue Boolean   @default(false) // so the due-day nudge is sent once
+  islandReward IslandReward?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -432,4 +438,76 @@ model Reaction {
 
   @@unique([coupleId, targetType, targetId, createdBy, emoji])
   @@index([coupleId, targetType, targetId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// The island — a small game played with the ledger.
+//
+// Nothing here duplicates a task. The ledger stays the only list; these
+// tables hold what the game adds on top. A family has an island only if it
+// has an IslandState row, which scripts/open-island.mjs creates.
+// ─────────────────────────────────────────────────────────────
+
+model IslandState {
+  coupleId   String    @id
+  couple     Couple    @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  // The live channel's name. Random, and only ever handed to this family.
+  channel    String    @default(uuid())
+  stars      Int       @default(0)
+  // Tasks finished before this moment earn nothing.
+  openedAt   DateTime  @default(now())
+  // Null while it is a surprise: the wife gets a plain 404 until it is set.
+  revealedAt DateTime?
+}
+
+model IslandPlayer {
+  coupleId   String
+  couple     Couple    @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  role       String    // "Wife" | "Husband"
+  name       String?   // null until they have made their character
+  species    String    @default("cat")
+  color      String    @default("cream")
+  pearls     Int       @default(30)
+  equipped   Json      @default("{}")
+  shellsDay  String?   // "YYYY-MM-DD" in Muscat
+  shells     Int[]     @default([])
+  mailSeen   DateTime  @default(now())
+  parcelSeen DateTime  @default(now())
+
+  @@id([coupleId, role])
+}
+
+model IslandOwned {
+  coupleId String
+  couple   Couple @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  role     String
+  item     String
+
+  @@id([coupleId, role, item])
+}
+
+// One row per finished task, which is what makes a reward happen once however
+// often the task is ticked, unticked and ticked again, and from whichever app.
+model IslandReward {
+  taskId    String   @id
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  coupleId  String
+  couple    Couple   @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  role      String?  // who earned the pearls; null when it earned stars for both
+  amount    Int
+  createdAt DateTime @default(now())
+
+  @@index([coupleId, createdAt])
+}
+
+model IslandMail {
+  id        String   @id @default(uuid())
+  coupleId  String
+  couple    Couple   @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  recipient String   // role
+  kind      String   // "note" | "hug"
+  body      String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([coupleId, recipient, createdAt])
 }

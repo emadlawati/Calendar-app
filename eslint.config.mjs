@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The island is its own small site, not a React one.
+    "island/**",
+    "public/island-app/**",
   ]),
 ]);
 

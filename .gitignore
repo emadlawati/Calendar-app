@@ -54,3 +54,7 @@ next-env.d.ts
 
 # Local data snapshots — personal data, never commit
 backups/
+
+# The island, built by npm run build:island
+/public/island-app/
+/island/dist/

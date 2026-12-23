@@ -4,7 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "npm run build:island && next build",
+    "build:island": "vite build --config island/vite.config.js",
+    "test:island": "node --test island/dev/walk.test.js",
     "start": "next start",
     "lint": "eslint",
     "postinstall": "prisma generate"
@@ -39,6 +41,10 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.4",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vite": "^8.4.4",
+    "three": "^0.187.0",
+    "@supabase/supabase-js": "^2.120.1",
+    "@fontsource-variable/baloo-bhaijaan-2": "^5.3.1"
   }
 }

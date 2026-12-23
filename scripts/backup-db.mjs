@@ -20,6 +20,8 @@ const MODELS = [
   "calendarEvent", "googleCalendarToken", "note", "bucketItem", "streak",
   "achievement", "memory", "recurringSeries", "specialDate", "reminder",
   "dailyHighlight", "pushSubscription", "comment", "reaction",
+  "feedToken", "task", "taskSeries",
+  "islandState", "islandPlayer", "islandOwned", "islandReward", "islandMail",
 ];
 
 const label = process.argv[2] || "backup";
@@ -30,7 +32,13 @@ let total = 0;
 for (const model of MODELS) {
   // A model added after this script was written shouldn't abort the backup.
   if (!p[model]) { console.warn(`  skipped ${model} — not in this schema`); continue; }
-  out[model] = await p[model].findMany();
+  try {
+    out[model] = await p[model].findMany();
+  } catch (e) {
+    // Only a table that is not there yet may be skipped; anything else is a failed backup.
+    if (e.code !== "P2021") throw e;
+    console.warn(`  skipped ${model} — no such table yet`); continue;
+  }
   total += out[model].length;
   console.log(`  ${String(out[model].length).padStart(4)}  ${model}`);
 }

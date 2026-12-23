@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Our Island</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#ffd9e6">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Our Island">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+</head>
+<body>
+<canvas id="scene" aria-label="Your island. Tap to walk, drag to look around."></canvas>
+<div id="labels" aria-hidden="true"></div>
+<div id="hud">
+  <div class="top">
+    <button id="stars" class="pill" data-open="island"></button>
+    <span class="gap"></span>
+    <button id="pearls" class="pill" data-open="outfits"></button>
+    <button class="pill round" data-settings aria-label="Your character and sound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+  </div>
+  <div class="bottom">
+    <section id="next" aria-label="Next quest"></section>
+    <nav id="nav" aria-label="Main"></nav>
+  </div>
+</div>
+<section id="sheet" inert></section>
+<div id="news" role="status"></div>
+<div id="toast" role="status"></div>
+<div id="gate" hidden></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

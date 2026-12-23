@@ -1,0 +1,129 @@
+/**
+ * Checks the island end to end against a LOCAL server and database.
+ *
+ *   node scripts/verify-island.mjs [baseUrl]
+ *
+ * It creates and deletes its own two families, and refuses to run against any
+ * database that is not on this computer.
+ */
+import { PrismaClient } from "@prisma/client";
+import { SignJWT } from "jose";
+import { randomUUID } from "crypto";
+import { existsSync, readFileSync } from "fs";
+
+const envFile = new URL("../.env", import.meta.url);
+for (const line of existsSync(envFile) ? readFileSync(envFile, "utf8").split("\n") : []) {
+  const m = line.match(/^([A-Z_][A-Z0-9_]*)\s*=\s*"?([^"\r\n]*)"?\s*$/);
+  if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
+}
+if (!/@(localhost|127\.0\.0\.1)[:/]/.test(process.env.DATABASE_URL ?? "")) {
+  console.error("Refusing: DATABASE_URL is not a local database."); process.exit(1);
+}
+
+const BASE = process.argv[2] || "http://localhost:3000";
+const p = new PrismaClient();
+let pass = 0, fail = 0;
+const check = (n, ok, d = "") => { if (ok) pass++; else fail++; console.log(`${ok ? "  ok  " : "  FAIL"}  ${n}${!ok && d !== "" ? "  — " + JSON.stringify(d) : ""}`); };
+const section = (t) => console.log(`\n${t}`);
+
+const cookie = async (role, coupleId) => "session=" + (await new SignJWT({ userId: role, email: "t@x", coupleId })
+  .setProtectedHeader({ alg: "HS256" }).setExpirationTime("1d").sign(new TextEncoder().encode(process.env.SESSION_SECRET)));
+const http = async (who, method, path, body) => {
+  const r = await fetch(BASE + path, { method, redirect: "manual", headers: { "Content-Type": "application/json", ...(who ? { Cookie: who } : {}) }, body: body && JSON.stringify(body) });
+  const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch {}
+  return { status: r.status, body: json, text };
+};
+const isle = (who, action = "state", data) => http(who, "POST", "/api/island", { action, data });
+
+const couples = [];
+const family = async (withIsland) => {
+  const c = await p.couple.create({ data: { displayName: "Test", startDate: new Date() } }); couples.push(c.id);
+  await p.coupleUser.createMany({ data: ["Husband", "Wife"].map((role) => ({ coupleId: c.id, role, name: role, email: `${randomUUID()}@x` })) });
+  if (withIsland) {
+    await p.islandState.create({ data: { coupleId: c.id, channel: randomUUID() } });
+    await p.islandPlayer.createMany({ data: [{ coupleId: c.id, role: "Husband" }, { coupleId: c.id, role: "Wife" }] });
+  }
+  return { id: c.id, him: await cookie("Husband", c.id), her: await cookie("Wife", c.id) };
+};
+
+try {
+  const A = await family(true), B = await family(false), C = await family(true);
+  const add = async (who, title, personTag, more = {}) => (await http(who, "POST", "/api/tasks", { title, personTag, ...more })).body.task;
+  const tick = (who, t, completed = true) => http(who, "PATCH", `/api/tasks/${t.id}`, { completed });
+
+  section("Kept a secret");
+  check("he can open the page", (await http(A.him, "GET", "/island")).status === 200);
+  const hers = await http(A.her, "GET", "/island");
+  check("she gets a 404", hers.status === 404, hers.status);
+  check("and nothing in it mentions an island", !/our island/i.test(hers.text));
+  check("her API call is a 404 too", (await isle(A.her)).status === 404);
+  check("signed out goes to sign-in", (await http(null, "GET", "/island")).status === 307);
+  check("a family without an island has none", (await http(B.him, "GET", "/island")).status === 404 && (await isle(B.him)).status === 404);
+  const home = await http(A.her, "GET", "/api/tasks");
+  check("the ledger never mentions it", !/island/i.test(JSON.stringify(home.body)));
+
+  section("One list, paid once");
+  let s = (await isle(A.him)).body;
+  check("starts with 30 pearls and no stars", s.players.a.pearls === 30 && s.stars === 0, s);
+  const [his, wifes, both, kid, plain] = [await add(A.him, "his", "husband"), await add(A.him, "hers", "wife"), await add(A.him, "both", "family"), await add(A.him, "kid", randomUUID()), await add(A.him, "untagged", null)];
+  s = (await isle(A.him)).body;
+  check("ledger tasks land in the right lists", ["a", "b", "shared", "shared", "shared"].join() === [his, wifes, both, kid, plain].map((t) => s.tasks.find((q) => q.id === t.id)?.list).join());
+  await tick(A.him, his);
+  s = (await isle(A.him)).body;
+  check("his task pays him 20 pearls", s.players.a.pearls === 50 && s.stars === 0, s.players.a.pearls);
+  await tick(A.him, his, false); await isle(A.him); await tick(A.him, his);
+  s = (await isle(A.him)).body;
+  check("untick and tick again pays nothing more, takes nothing", s.players.a.pearls === 50, s.players.a.pearls);
+  await tick(A.her, wifes); await tick(A.her, both); await tick(A.her, kid); await tick(A.her, plain);
+  const eight = await Promise.all(Array.from({ length: 8 }, () => isle(A.him)));
+  check("eight requests at once all answer", eight.every((r) => r.status === 200), eight.map((r) => r.status));
+  s = (await isle(A.him)).body;
+  check("three shared tasks make 6 stars, counted once", s.stars === 6, s.stars);
+  check("her task pays her", s.players.b.pearls === 50, s.players.b.pearls);
+  check("the parcel lists all five", s.parcel.length === 5, s.parcel);
+  s = (await isle(A.him, "unpack")).body;
+  check("and empties once seen", s.parcel.length === 0);
+  const rep = await add(A.him, "daily", "husband", { frequency: "daily", dueDate: "2026-12-01" });
+  await tick(A.him, rep);
+  s = (await isle(A.him)).body;
+  check("a repeating task pays and comes back", s.players.a.pearls === 70 && s.tasks.filter((t) => t.title === "daily" && !t.done_at && t.repeat === "daily").length === 1, s.players.a.pearls);
+  const old = await add(A.him, "old", "husband");
+  await p.task.update({ where: { id: old.id }, data: { completed: true, completedAt: new Date("2026-01-01") } });
+  check("tasks finished before the island opened do not pay", (await isle(A.him)).body.players.a.pearls === 70);
+  await http(A.him, "DELETE", `/api/tasks/${his.id}`);
+  check("deleting a finished task still works and takes nothing back", (await isle(A.him)).body.players.a.pearls === 70 && !(await p.task.findUnique({ where: { id: his.id } })));
+
+  section("Shop, shells and mail");
+  check("a character is needed to be valid", (await isle(A.him, "profile", { name: "Imad", species: "dragon", color: "sky" })).status === 400);
+  s = (await isle(A.him, "profile", { name: "Imad", species: "cat", color: "sky" })).body;
+  check("profile saves", s.players.a.name === "Imad" && s.players.a.species === "cat");
+  const buys = await Promise.all([isle(A.him, "buy", { item: "scarf" }), isle(A.him, "buy", { item: "scarf" }), isle(A.him, "buy", { item: "scarf" })]);
+  s = (await isle(A.him)).body;
+  check("three quick taps buy one scarf", buys.filter((r) => r.status === 200).length === 1 && s.players.a.pearls === 50, s.players.a);
+  check("and it is worn", s.players.a.equipped.body === "scarf");
+  check("too expensive is refused, and not given", (await isle(A.him, "buy", { item: "crown" })).status === 400 && !(await isle(A.him)).body.players.a.owned.includes("crown"));
+  check("taking it off works", !(await isle(A.him, "wear", { item: "scarf" })).body.players.a.equipped.body);
+  check("wearing what you do not own is refused", (await isle(A.him, "wear", { item: "bee" })).status === 400);
+  await isle(A.him, "shell", { n: 1 }); s = (await isle(A.him, "shell", { n: 1 })).body;
+  check("a shell pays once a day", s.players.a.pearls === 52 && s.shells.length === 1, s.players.a.pearls);
+  check("a nonsense action is refused", (await isle(A.him, "stars", { n: 99 })).status === 400);
+  await isle(A.him, "mail", { kind: "note", body: "Welcome" });
+
+  section("The reveal");
+  await p.islandState.update({ where: { coupleId: A.id }, data: { revealedAt: new Date() } });
+  s = (await isle(A.her)).body;
+  check("now she can open it", (await http(A.her, "GET", "/island")).status === 200 && s.me === "b");
+  check("his note was waiting", s.unread === 1 && s.mail[0].body === "Welcome", s.mail);
+  check("and so was everything finished since it opened", s.parcel.length === 5, s.parcel);
+
+  section("Families stay apart");
+  const other = (await isle(C.him)).body;
+  check("another island sees none of this", other.stars === 0 && other.tasks.length === 0 && other.mail.length === 0 && other.players.a.pearls === 30 && other.channel !== s.channel);
+  const blind = await p.$transaction([p.$executeRawUnsafe("set local role prisma_application"), p.islandPlayer.findMany(), p.islandReward.findMany(), p.islandMail.findMany(), p.islandOwned.findMany(), p.islandState.findMany()]);
+  check("the database shows nothing to a query that names no family", blind.slice(1).every((r) => r.length === 0), blind);
+} finally {
+  await p.couple.deleteMany({ where: { id: { in: couples } } });
+}
+console.log(`\n${pass} passed, ${fail} failed`);
+await p.$disconnect();
+process.exit(fail ? 1 : 0);

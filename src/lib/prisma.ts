@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client'
+import { PrismaClient, type Prisma } from '@prisma/client'
 import { AsyncLocalStorage } from 'node:async_hooks'
 
 /**
@@ -23,6 +23,7 @@ const TENANT_MODELS = new Set([
   // closed rather than quietly returning every family's links.
   'FeedToken',
   'Task', 'TaskSeries',
+  'IslandState', 'IslandPlayer', 'IslandOwned', 'IslandReward', 'IslandMail',
 ])
 
 const READ_OPS = new Set([
@@ -197,6 +198,25 @@ export const systemPrisma = globalThis.__prismaSystem ?? basePrisma()
 if (process.env.NODE_ENV !== 'production') {
   globalThis.__prismaScoped = prisma
   globalThis.__prismaSystem = systemPrisma
+}
+
+/**
+ * Several steps that must all happen or none, scoped to one family.
+ *
+ * The same two settings the scoped client makes, so row-level security holds
+ * throughout. The `where` clauses are not rewritten in here — name the
+ * coupleId in them, as the second argument.
+ */
+export async function scopedTransaction<T>(
+  fn: (tx: Prisma.TransactionClient, coupleId: string) => Promise<T>,
+): Promise<T> {
+  const coupleId = await requireCouple('transaction', 'scoped')
+  return systemPrisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT
+      set_config('role', ${RLS_ROLE}, TRUE),
+      set_config('app.couple_id', ${coupleId}, TRUE)`
+    return fn(tx, coupleId)
+  }, { timeout: 15000, maxWait: 8000 })
 }
 
 export default prisma
