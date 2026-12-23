@@ -9,7 +9,7 @@ import { installPlay } from './play.js'
 import { installGather } from './gather.js'
 import { installFestive } from './festive.js'
 import { souvenirModel } from './things.js'
-import { SOUVENIRS } from './catalog.js'
+import { SOUVENIRS, isOpen } from './catalog.js'
 
 export const PLACES = [
   { id: 'home', stars: 0, name: 'Home', text: 'Come in and make it yours' },
@@ -23,7 +23,7 @@ export const PLACES = [
   { id: 'bidbid', stars: 7, name: 'Bidbid', text: 'Palms, the fort, and feet in the falaj' },
   { id: 'wattayah', stars: 12, name: 'Wattayah', text: 'White houses under brown mountains' },
   { id: 'london', stars: 17, name: 'London', text: 'Light rain, red buses and good coffee' },
-]
+].filter(p => isOpen(p.id))
 export const HOME = { // also the allow-list in src/lib/island.ts
   wall: { cream: '#fdf1df', blush: '#f9d3da', sky: '#cfe4f2', sage: '#cfdcc4', lilac: '#ddd2f0', clay: '#e3b49b' },
   floor: { oak: '#dfb98f', walnut: '#a67c5d', white: '#efe7de', slate: '#a9adb9' },

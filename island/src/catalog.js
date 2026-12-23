@@ -163,3 +163,8 @@ export const plantStage = days => GROWS.filter(n => days >= n).length - 1
 export const CAKES = { strawberry: 'Strawberries and cream', basque: 'San Sebastian', chocolate: 'Chocolate' }
 export const PARTY_COLORS = { rose: ['#f58bb0', '#ffd3e2', '#ffd05c'], sky: ['#8cc9ee', '#ffffff', '#ffd05c'], lilac: ['#c4a3ec', '#ffd3e2', '#ffffff'], garden: ['#8fd8c0', '#fff0a8', '#ff9a7a'] }
 export const SURPRISE_DAYS = 30
+
+/** Built, but put away for now: it was too much at once (Imad, 23 December 2026).
+ * Take an id out of this list and the place, with all that belongs to it, is back. */
+export const PUT_AWAY = ['table', 'grove', 'den']
+export const isOpen = place => !PUT_AWAY.includes(place)

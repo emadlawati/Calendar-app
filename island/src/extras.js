@@ -1,6 +1,6 @@
 // The sheets for everything beyond quests, outfits, the house and the farm: the
 // calendar, photos, wishes, habits, the table, the album and the hobby room.
-import { GRILL, FEAST, LAID, FOODS, SHELLS, SOUVENIRS, PRINTS, FILAMENT, MAX_PRINTS, HOME_SHELF, HABITS, CAKES, PARTY_COLORS } from './catalog.js'
+import { GRILL, FEAST, LAID, FOODS, SHELLS, SOUVENIRS, PRINTS, FILAMENT, MAX_PRINTS, HOME_SHELF, HABITS, CAKES, PARTY_COLORS, isOpen } from './catalog.js'
 import { isEid, isFriday, plus, between } from './year.js'
 import { printModel, souvenirModel, shellModel, plantModel, cakeModel } from './things.js'
 import { DRINKS } from './places.js'
@@ -39,10 +39,10 @@ export function makeExtras(c) {
     w.setTable(kind, kind === 'birthday' ? { cake: P?.cake, palette: PARTY_COLORS[P?.colors], gift: !!P?.by } : null)
   }
   const once = (key, f) => { try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1') } catch { /* tell them again next time */ } f() }
-  const HELLO = { ramadan: ['Ramadan kareem', 'Lanterns are lit, and iftar is laid at our table'], fitr: ['Eid mubarak', 'Sweets at our table, and eidiya for the little one'], adha: ['Eid mubarak', 'The shuwa pit is open at our table'], mawlid: ['Mawlid', 'The lights are up around the island'], national: ['Happy National Day', 'Flags are flying. Look up after dark'], anniversary: ['Happy anniversary', 'The island at sunset, for the two of you'] }
+  const HELLO = { ramadan: ['Ramadan kareem', 'Lanterns are lit. Dates and qahwa are on the noticeboard'], fitr: ['Eid mubarak', 'Sweets on the noticeboard, and eidiya for the little one'], adha: ['Eid mubarak', isOpen('table') ? 'The shuwa pit is open at our table' : 'Sweets on the noticeboard, and eidiya for the little one'], mawlid: ['Mawlid', 'The lights are up around the island'], national: ['Happy National Day', 'Flags are flying. Look up after dark'], anniversary: ['Happy anniversary', 'The island at sunset, for the two of you'] }
   function greet() {
     const e = A.now[0]; if (!e || !S().players[me()].name) return
-    once(`island-hello-${e.id}-${e.who || ''}-${e.start}`, () => { const mine = e.id === 'birthday' && e.who === me(), [t, d] = e.id === 'birthday' ? [mine ? 'Happy birthday!' : `${e.title} today`, mine && A.party?.by ? 'Something is waiting for you on our table' : 'There is cake at our table'] : HELLO[e.id]; if (e.id === 'birthday' && e.start !== A.today) return; setTimeout(() => { news(esc(long(A.today)), esc(t), esc(d)); play('open'); if (e.id !== 'mawlid') game().cheer() }, 1200) })
+    once(`island-hello-${e.id}-${e.who || ''}-${e.start}`, () => { const mine = e.id === 'birthday' && e.who === me(), [t, d] = e.id === 'birthday' ? [mine ? 'Happy birthday!' : `${e.title} today`, mine && A.party?.by ? 'Something is waiting for you on the noticeboard' : 'There is cake on the noticeboard'] : HELLO[e.id]; if (e.id === 'birthday' && e.start !== A.today) return; setTimeout(() => { news(esc(long(A.today)), esc(t), esc(d)); play('open'); if (e.id !== 'mawlid') game().cheer() }, 1200) })
   }
 
   /* ---- pieces ---- */
@@ -64,8 +64,8 @@ export function makeExtras(c) {
     board() {
       const q = S().tasks.filter(t => !t.done_at && t.list !== c.mateId() && (!t.due || t.due <= c.localDay())).length, d = A && on(A.today), next = A && A.events.filter(e => e.from > A.today && between(A.today, e.from) <= 7).slice(0, 4), s = A?.specials.slice(0, 3)
       return head('Noticeboard') + `<div class="body">${A ? `<p class="date"><b>${long(A.today)}</b><span>${esc(A.hijri)}</span></p>
-        ${A.now.map(e => `<p class="feast">${esc(e.title)}</p>`).join('')}
-        ${A.tonight ? `<button class="note" data-do="goTable"><small>${A.tonight.time ? `Today, ${clock(A.tonight.time)}` : 'Today'}</small><b dir="auto">${esc(A.tonight.title)}</b><span>The table is laid</span></button>` : ''}
+        ${A.now.map(e => LAID[e.id] ? `<button class="feast open" data-open="feast"><span>${esc(e.title)}</span><small>${e.id === 'birthday' ? 'Cake' : 'Have something'}</small></button>` : `<p class="feast">${esc(e.title)}</p>`).join('')}
+        ${A.tonight ? `<button class="note" ${isOpen('table') ? 'data-do="goTable"' : `data-do="plan" data-id="${esc(A.tonight.id)}"`}><small>${A.tonight.time ? `Today, ${clock(A.tonight.time)}` : 'Today'}</small><b dir="auto">${esc(A.tonight.title)}</b>${isOpen('table') ? '<span>The table is laid</span>' : ''}</button>` : ''}
         ${d.length ? `<h3>Today</h3>${plans(d.filter(e => e !== A.tonight))}` : A.tonight ? '' : '<p class="lead">Nothing planned today. A day to take slowly.</p>'}
         ${next.length ? `<h3>This week</h3>${plans(next, 'near')}` : ''}
         ${secret() ? `<h3>A secret</h3><ul class="zones">${secret()}</ul>` : ''}
@@ -200,7 +200,7 @@ export function makeExtras(c) {
     async shift({ id }) { if (await act('print-move', { id })) play('pop') }, async unprint({ id }, b) { if (b.dataset.sure) { if (await act('print-drop', { id })) play('pop'); return } b.dataset.sure = 1; b.classList.add('sure'); toast('Tap again to take it down.') },
     toPrinter() { if (game().at() !== 'den') go('den'); open('print') },
     async unbook({ id }, b) { if (b.dataset.sure) { await act('book-drop', { id }); return } b.dataset.sure = 1; b.classList.add('sure'); toast('Tap again to remove it.') }, borrow() { open(null); hold('book'); play('pop'); toast('A good book. Find somewhere to sit.') },
-    async keepsake({ id }) { if (await act('souvenir', { id })) { play('buy'); toast(`${SOUVENIRS[id].name}. It will stand in the hobby room.`) } },
+    async keepsake({ id }) { if (await act('souvenir', { id })) { play('buy'); toast(`${SOUVENIRS[id].name}. ${isOpen('den') ? 'It will stand in the hobby room.' : 'It is in your album.'}`) } },
     pictures() { frame = null; play('tap'); open('photos') },
   }
   const SUBMIT = {
@@ -242,7 +242,7 @@ export function makeExtras(c) {
   /** One quiet line for when nothing needs doing. */
   const line = () => { const e = A?.tonight || (A && on(A.today).find(q => q.time)); return e ? `Today${e.time ? `, ${clock(e.time)}` : ''}: ${esc(e.title)}` : A?.now[0] ? esc(A.now[0].title) : '' }
   const invites = () => A ? A.events.filter(e => e.waiting && e.by !== me() && e.from >= A.today).length : 0
-  const shortcuts = () => `<div class="shortcuts">${[['album', I.star, 'Album'], ['pictures', I.photo, 'Photos'], ['wishes', I.heart, 'Wishes'], ['habits', I.sprout, 'My garden']].map(([k, i, n]) => `<button ${k === 'pictures' ? 'data-do' : 'data-open'}="${k}">${i}<span>${n}</span></button>`).join('')}</div>`
+  const shortcuts = () => `<div class="shortcuts">${[['album', I.star, 'Album'], ['pictures', I.photo, 'Photos'], ...(isOpen('grove') ? [['wishes', I.heart, 'Wishes'], ['habits', I.sprout, 'My garden']] : [])].map(([k, i, n]) => `<button ${k === 'pictures' ? 'data-do' : 'data-open'}="${k}">${i}<span>${n}</span></button>`).join('')}</div>`
   return {
     SHEETS, DO, SUBMIT, load, use, heard, card, line, invites, shortcuts, taste,
     opened(n) { if (n === 'arcade') requestAnimationFrame(startJar); if (n !== 'photos' && n !== 'photo') frame = null; if ((n === 'calendar' || n === 'board') && !A) load() },

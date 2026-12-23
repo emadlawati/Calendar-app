@@ -31,3 +31,4 @@ for (const id of ['isle', ...V.placeIds]) test(`everything can be reached: ${id}
   V.go('isle'); assert.deepEqual(bad, [])
 })
 test('the way in is never blocked', () => { for (const id of V.placeIds) { const s = V.go(id); assert.ok(V.free ? V.free(...s) : V.walkable(...s), id) } V.go('isle') })
+test('places put away are not on the boat list', async () => { const { PLACES } = await import('../src/places.js'), { PUT_AWAY } = await import('../src/catalog.js'); assert.ok(PLACES.length > 3 && !PLACES.some(p => PUT_AWAY.includes(p.id))) })

@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { G, add, group, bake, glow, rng, ramp } from './kit.js'
 import { tree, palm, flower } from './world.js'
 import { printModel, souvenirModel, plantModel, lanternModel, cakeModel } from './things.js'
-import { SOUVENIRS } from './catalog.js'
+import { SOUVENIRS, isOpen } from './catalog.js'
 
 const PI = Math.PI, FLAT = [PI / 2, 0, 0]
 /** One mesh for everything plain; whatever glows or is glass stays as it is. */
@@ -144,9 +144,10 @@ export function installGather(W, BUILD, { outdoors, pair, bench, room }) {
     home = { shelf: group(P.g), pics: [] }
     FRAMED.forEach(([x, y, w, h], n) => { box(s, w + .12, h + .12, .05, n % 2 ? '#c99a72' : '#ffffff', [x, y, -3.45], .02); const art = group(P.g); add(art, G.box(w, h, .02, .005), ['#f6b6c6', '#a9cbe8', '#f0c98a', '#cfc0ee'][n], [x, y, -3.42]); add(art, n % 2 ? G.star() : G.heart(), '#ffffff', [x, y, -3.4], .14); bake(art)
       const pic = add(P.g, new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: '#f4eee8' }), [x, y, -3.4]); pic.castShadow = false; pic.visible = false; home.pics.push({ pic, art, ratio: w / h, src: '' }); P.hit('frame', x, y, -3.35, Math.min(w, h) * .55, { n, to: [[1.6, -1.7], [1.65, -1.65], [1.7, -1.6], [2, -.6]][n] }) })
-    box(s, 2.3, .06, .3, '#c99a72', [1.36, 1.5, -3.32], .02); for (const x of [.5, 2.2]) box(s, .05, .16, .22, '#b98a62', [x, 1.41, -3.34], .01); const q = P.hit('homeshelf', 1.36, 1.66, -3.25, 1, { to: [1.65, -1.65] }); q.scale.set(1.15, .2, .2); q.updateMatrixWorld(); fillHome(); hangPhotos()
+    if (isOpen('den')) { box(s, 2.3, .06, .3, '#c99a72', [1.36, 1.5, -3.32], .02); for (const x of [.5, 2.2]) box(s, .05, .16, .22, '#b98a62', [x, 1.41, -3.34], .01); const q = P.hit('homeshelf', 1.36, 1.66, -3.25, 1, { to: [1.65, -1.65] }); q.scale.set(1.15, .2, .2); q.updateMatrixWorld(); }
+    fillHome(); hangPhotos()
   }
-  const fillHome = () => { if (home) fill(home.shelf, stand(shelfOf(true).map(p => printModel(p.design, p.color)), .46, .36, 1.53, -3.3)) }
+  const fillHome = () => { if (home && isOpen('den')) fill(home.shelf, stand(shelfOf(true).map(p => printModel(p.design, p.color)), .46, .36, 1.53, -3.3)) }
   let photos = []
   const hangPhotos = () => { if (!home) return; const used = X.frames.filter(Boolean), rest = photos.filter(p => !used.includes(p)); home.pics.forEach((f, n) => { const src = X.frames[n] || rest.shift() || ''; if (f.src === src) return; f.src = src; f.pic.visible = false; f.art.visible = true; if (!src) return
     loader.load(src, map => { if (f.src !== src) return map.dispose(); map.colorSpace = THREE.SRGBColorSpace; const r = map.image.width / map.image.height / f.ratio; r > 1 ? (map.repeat.set(1 / r, 1), map.offset.set((1 - 1 / r) / 2, 0)) : (map.repeat.set(1, r), map.offset.set(0, (1 - r) / 2)); f.pic.material.map?.dispose(); f.pic.material.map = map; f.pic.material.needsUpdate = true; f.pic.visible = true; f.art.visible = false }, undefined, () => { /* the drawing stays */ }) }) }
