@@ -2,14 +2,14 @@ import '@fontsource-variable/baloo-bhaijaan-2/wght.css'
 import './style.css'
 import { call, listen, send, localDay } from './net.js'
 import { makeGame, picture, still, HELD } from './game.js'
-import { ROOMS, FINISH, optionName, roomOf, partOf, doneIn, isFinished, BRICKS, ANIMALS, YIELD, FOODS, KEEPSAKES, GROWN, MAX_ANIMALS, stageOf, TOYS, SHELLS } from './catalog.js'
+import { PERSON, ROOMS, FINISH, optionName, roomOf, partOf, doneIn, isFinished, BRICKS, ANIMALS, YIELD, FOODS, KEEPSAKES, GROWN, MAX_ANIMALS, stageOf, TOYS, SHELLS } from './catalog.js'
 import { toyModel } from './play.js'
 import { makeAnimal } from './farm.js'
 import { swatch } from './finishes.js'
 import { model } from './renovate.js'
 import { ZONES } from './world.js'
 import { PLACES, HOME, DRINKS, homeOf } from './places.js'
-import { COLORS, SPECIES, LOOKS } from './character.js'
+import { COLORS, LOOKS } from './character.js'
 import { play, isMuted, toggleMute } from './sound.js'
 import { prayerNow, PRAYERS } from './prayer.js'
 import { prayingPicture } from './praying.js'
@@ -39,8 +39,8 @@ let R = { room: null, part: null, picks: {} } // the room being worked on, and w
 const mateId = () => S.me === 'a' ? 'b' : 'a', mine = () => S.players[S.me], mate = () => S.players[mateId()]
 const mateName = () => mate().name || mate().realName || 'Partner'
 const FUR = { cream: 'Cream', ginger: 'Ginger', smoke: 'Grey', night: 'Black', cocoa: 'Brown', bark: 'Dark brown', pink: 'Pink', sky: 'Sky blue', lilac: 'Lilac', mint: 'Mint' }
-const flat = p => ({ name: p.name, species: p.species || 'cat', color: p.color || 'cream', ...p.look, ...p.equipped })
-const coatOf = d => ({ species: d.species || 'cat', color: d.color, look: { pattern: d.pattern, eyes: d.eyes, ears: d.ears } })
+const flat = p => ({ name: p.name, color: p.color || 'cream', ...p.look, ...p.equipped })
+const coatOf = d => ({ color: d.color, look: who === 'cat' ? { pattern: d.pattern, eyes: d.eyes, ears: d.ears } : Object.fromEntries(Object.keys(PERSON).map(k => [k, d[k]])) })
 const listId = t => t === 'mine' ? S.me : t === 'mate' ? mateId() : 'shared'
 const tell = m => send({ ...m, who: S.me })
 
@@ -182,6 +182,7 @@ function row(t) {
   const words = `<b dir="auto">${esc(t.title)}</b><span class="meta">${meta}</span>`
   return `<li class="${t.done_at ? 'done' : ''}">${box}${canEdit ? `<button class="words" data-do="edit" data-id="${t.id}" aria-label="Edit: ${esc(t.title)}">${words}</button>` : `<div class="words">${words}</div>`}</li>`
 }
+const dots = (name, from, value, of) => `<div class="pick dots">${Object.entries(from).map(([k, o]) => { const [label, c, d] = of(k, o); return `<label><input type="radio" name="${name}" value="${k}" ${value === k ? 'checked' : ''} aria-label="${label}"><span style="--c:${c}${d ? `;--d:${d}` : ''}"></span></label>` }).join('')}</div>`
 const radios = (name, value, opts) => `<div class="pick">${opts.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}" ${String(value) === String(v) ? 'checked' : ''}><span dir="auto">${l}</span></label>`).join('')}</div>`
 const SHEETS = {
   quests() {
@@ -209,7 +210,7 @@ const SHEETS = {
     return head('Outfits', `<span class="chip">${I.pearl}<b>${p.pearls}</b></span>`) + `<div class="tabs" role="tablist">${[['hat', 'Hats'], ['body', 'Clothes'], ['back', 'Extras']].map(([k, n]) => `<button role="tab" aria-selected="${slot === k}" data-slot="${k}">${n}</button>`).join('')}</div>
       <div class="body">${[[true, 'One of a kind'], [false, 'Everyday']].map(([sp, title]) => `<h3>${title}</h3><div class="grid ${sp ? 'rare' : ''}">${S.items.filter(i => i.slot === slot && !!i.special === sp && (!i.gift || p.owned.includes(i.id))).map(i => {
         const own = p.owned.includes(i.id), on = p.equipped[i.slot] === i.id, trying = sure === i.id
-        return `<button class="item ${on ? 'on' : ''} ${trying ? 'trying' : ''}" data-do="${own ? 'wear' : 'buy'}" data-item="${i.id}" aria-label="${esc(i.name)}, ${on ? 'wearing, tap to take off' : own ? 'owned, tap to wear' : trying ? `tap again to buy for ${i.price} pearls` : `${i.price} pearls, tap to try on`}"><img alt="" src="${picture({ species: p.species, color: p.color, look: p.look, equipped: { [i.slot]: i.id } }, i.slot)}"><b>${esc(i.name)}</b><small>${on ? 'Wearing' : own ? 'Yours' : trying ? (i.price > p.pearls ? `${i.price - p.pearls} more pearls` : `Buy for ${i.price}`) : `${I.pearl}${i.price}`}</small></button>`
+        return `<button class="item ${on ? 'on' : ''} ${trying ? 'trying' : ''}" data-do="${own ? 'wear' : 'buy'}" data-item="${i.id}" aria-label="${esc(i.name)}, ${on ? 'wearing, tap to take off' : own ? 'owned, tap to wear' : trying ? `tap again to buy for ${i.price} pearls` : `${i.price} pearls, tap to try on`}"><img alt="" src="${picture({ look: p.look, equipped: { [i.slot]: i.id } }, i.slot)}"><b>${esc(i.name)}</b><small>${on ? 'Wearing' : own ? 'Yours' : trying ? (i.price > p.pearls ? `${i.price - p.pearls} more pearls` : `Buy for ${i.price}`) : `${I.pearl}${i.price}`}</small></button>`
       }).join('')}</div>`).join('')}</div>`
   },
   island() {
@@ -230,7 +231,7 @@ const SHEETS = {
   },
   coffee() {
     const held = game.holding(), foot = heldFoot()
-    return head('Coffee bar') + `<div class="body"><div class="menu">${Object.entries(DRINKS).map(([k, d]) => `<button class="item ${held === k ? 'on' : ''}" data-do="brew" data-drink="${k}"><img alt="" src="${picture({ species: mine().species, color: mine().color, look: mine().look, equipped: { back: k } }, 'back')}"><b>${d.name}</b></button>`).join('')}</div>
+    return head('Coffee bar') + `<div class="body"><div class="menu">${Object.entries(DRINKS).map(([k, d]) => `<button class="item ${held === k ? 'on' : ''}" data-do="brew" data-drink="${k}"><img alt="" src="${picture({ look: mine().look, equipped: { back: k } }, 'back')}"><b>${d.name}</b></button>`).join('')}</div>
       ${foot || '<p class="lead small">Pick one and it is made for you.</p>'}</div>`
   },
   farm() {
@@ -262,7 +263,7 @@ const SHEETS = {
   },
   cook() {
     const held = game.holding()
-    return head('From the farm') + `<div class="body">${stock()}<div class="menu">${Object.entries(FOODS).map(([k, f]) => `<button class="item ${held === k ? 'on' : ''}" data-do="cook" data-food="${k}" ${enough(f.needs) ? '' : 'disabled'}><img alt="" src="${picture({ species: mine().species, color: mine().color, look: mine().look, equipped: { back: k } }, 'back')}"><b>${f.name}</b><small>${needs(f.needs)}</small></button>`).join('')}</div>${heldFoot()}
+    return head('From the farm') + `<div class="body">${stock()}<div class="menu">${Object.entries(FOODS).map(([k, f]) => `<button class="item ${held === k ? 'on' : ''}" data-do="cook" data-food="${k}" ${enough(f.needs) ? '' : 'disabled'}><img alt="" src="${picture({ look: mine().look, equipped: { back: k } }, 'back')}"><b>${f.name}</b><small>${needs(f.needs)}</small></button>`).join('')}</div>${heldFoot()}
       <h3>From wool</h3><ul class="zones">${Object.entries(KEEPSAKES).map(([k, o]) => { const done = S.farm.made.includes(k); return `<li class="on ${done ? '' : 'todo'}"><span class="badge">${done ? I.check : I.heart}</span><div><b>${o.name}</b><span>${done ? o.text : needs(o.needs)}</span></div>${done ? '<small>Made</small>' : `<button class="btn soft small" data-do="make" data-item="${k}" ${enough(o.needs) ? '' : 'disabled'}>Make</button>`}</li>` }).join('')}</ul></div>`
   },
   home() {
@@ -292,14 +293,21 @@ const SHEETS = {
   setup() {
     const d = draft, first = !mine().name, F = S.family, kid = who === 'kid'
     const tabs = [['me', 'You'], F.kid && ['kid', F.kid.name], F.cat && ['cat', F.cat.name]].filter(Boolean)
+    const words = k => radios(k, d[k], Object.entries(PERSON[k]).map(([v, o]) => [v, o[0]])), tint = k => dots(k, PERSON[k], d[k], (v, o) => [o[0], o[1], o[2]])
     const wear = (k, title) => { const l = S.items.filter(i => i.slot === k && S.kidItems.includes(i.id)); return l.length ? `<fieldset><legend>${title}</legend><div class="wrap">${radios(k, d[k] || '', [['', 'None'], ...l.map(i => [i.id, esc(i.name)])])}</div></fieldset>` : '' }
-    return (first ? '<header><h2>Welcome to your island</h2></header>' : head(who === 'me' ? 'Your character' : esc(F[who].name))) + (first || tabs.length < 2 ? '' : `<div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" aria-selected="${who === k}" data-who="${k}"><span dir="auto">${esc(n)}</span></button>`).join('')}</div>`) + `<form class="body" id="profile" data-species="${d.species}">
+    return (first ? '<header><h2>Welcome to your island</h2></header>' : head(who === 'me' ? 'Your character' : esc(F[who].name))) + (first || tabs.length < 2 ? '' : `<div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" aria-selected="${who === k}" data-who="${k}"><span dir="auto">${esc(n)}</span></button>`).join('')}</div>`) + `<form class="body" id="profile" data-hair="${d.hair}" data-cut="${d.cut}">
       ${who === 'me' ? `<label class="field">Your name<input name="name" dir="auto" maxlength="20" required value="${esc(d.name)}" autocomplete="off" enterkeyhint="done"></label>
-      <fieldset><legend>Character</legend>${radios('species', d.species, Object.entries(SPECIES))}</fieldset>` : ''}
-      <fieldset><legend>Fur</legend><div class="pick dots">${Object.entries(COLORS).map(([k, c]) => `<label><input type="radio" name="color" value="${k}" ${d.color === k ? 'checked' : ''} aria-label="${FUR[k]}"><span style="--c:${c[0]};--d:${c[2]}"></span></label>`).join('')}</div></fieldset>
-      <fieldset class="cats"><legend>Markings</legend><div class="wrap">${radios('pattern', d.pattern || 'plain', Object.entries(LOOKS.pattern))}</div></fieldset>
-      <fieldset><legend>Eyes</legend><div class="pick dots">${Object.entries(LOOKS.eyes).map(([k, c]) => `<label><input type="radio" name="eyes" value="${k}" ${(d.eyes || 'dark') === k ? 'checked' : ''} aria-label="${k} eyes"><span style="--c:${c}"></span></label>`).join('')}</div></fieldset>
-      <fieldset class="cats"><legend>Ears</legend>${radios('ears', d.ears || 'up', Object.entries(LOOKS.ears))}</fieldset>
+` : ''}${who === 'cat' ? `<fieldset><legend>Fur</legend>${dots('color', COLORS, d.color, (k, c) => [FUR[k], c[0], c[2]])}</fieldset>
+      <fieldset><legend>Markings</legend><div class="wrap">${radios('pattern', d.pattern || 'plain', Object.entries(LOOKS.pattern))}</div></fieldset>
+      <fieldset><legend>Eyes</legend>${dots('eyes', LOOKS.eyes, d.eyes || 'dark', (k, c) => [`${k} eyes`, c])}</fieldset>
+      <fieldset><legend>Ears</legend>${radios('ears', d.ears || 'up', Object.entries(LOOKS.ears))}</fieldset>` : `
+      <fieldset><legend>Skin</legend>${tint('skin')}</fieldset>
+      <fieldset><legend>Hair</legend><div class="wrap">${words('hair')}</div></fieldset>
+      <fieldset class="locks"><legend>Hair colour</legend>${tint('shade')}</fieldset>
+      <fieldset class="veils"><legend>Hijab colour</legend>${tint('veil')}</fieldset>
+      ${kid ? '' : `<fieldset><legend>Beard</legend><div class="wrap">${words('beard')}</div></fieldset>`}
+      <fieldset><legend>Eyes</legend>${tint('iris')}</fieldset>
+      <fieldset><legend>Everyday clothes</legend>${words('cut')}<div class="gap"></div>${tint('tone')}</fieldset>`}
       ${kid ? `${wear('hat', 'Hat')}${wear('body', 'Clothes')}${wear('back', 'Extras')}<p class="lead small">She can borrow anything either of you owns.</p><button type="button" class="btn soft" data-do="match">Dress her like me</button>` : ''}
       <div class="foot">${first || who !== 'me' ? '' : `<button type="button" class="btn soft" data-do="mute">Sound: ${isMuted() ? 'off' : 'on'}</button>`}<button class="btn main">${first ? 'Step onto the island' : 'Save'}</button></div></form>`
   },
@@ -424,7 +432,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const f = e.target.form; if (e.target.dataset.fil) more.colour(e.target.dataset.fil)
   if (f?.id === 'decorate') { Object.assign(draft, Object.fromEntries(new FormData(f))); game.home(draft) }
-  if (f?.id === 'profile') { Object.assign(draft, Object.fromEntries(new FormData(f))); f.dataset.species = draft.species || 'cat'
+  if (f?.id === 'profile') { Object.assign(draft, Object.fromEntries(new FormData(f))); f.dataset.hair = draft.hair; f.dataset.cut = draft.cut
     who === 'me' ? game.preview({ ...coatOf(draft), equipped: mine().equipped }) : game.previewOf(who, { ...coatOf(draft), equipped: { hat: draft.hat, body: draft.body, back: draft.back } }) }
 })
 document.addEventListener('submit', async e => {

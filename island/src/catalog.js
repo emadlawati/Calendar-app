@@ -2,6 +2,24 @@
 // in bricks. The game draws from this list and src/lib/island.ts checks against
 // it, so there is only one. Adding a finish, a piece or a room starts here.
 
+/** What a person can look like. The first of each is the plain choice. */
+export const PERSON = {
+  skin: { light: ['Light', '#ffe3d3', '#ffab9f'], warm: ['Warm', '#fbd6b9', '#f59c8c'], wheat: ['Wheat', '#efc09a', '#e58a78'], olive: ['Olive', '#dcab80', '#d17c68'], tan: ['Tan', '#c48e66', '#b8655a'], deep: ['Deep', '#946650', '#a5524c'] },
+  hair: { short: ['Short'], curly: ['Curly'], bob: ['Bob'], long: ['Long'], bun: ['Bun'], pigtails: ['Pigtails'], hijab: ['Hijab'] },
+  shade: { black: ['Black', '#4a414f'], dark: ['Dark brown', '#5d443c'], brown: ['Brown', '#85604a'], chestnut: ['Chestnut', '#a4664a'], honey: ['Honey', '#d6a66b'], grey: ['Grey', '#b4afba'] },
+  beard: { none: ['None'], short: ['Short'], full: ['Full'], moustache: ['Moustache'] },
+  iris: { dark: ['Dark', '#4a3040'], brown: ['Brown', '#a8693f'], hazel: ['Hazel', '#b9914a'], green: ['Green', '#7fb56c'], blue: ['Blue', '#6cb8f0'] },
+  veil: { rose: ['Rose', '#efc3d0'], cream: ['Cream', '#f7e9d7'], lilac: ['Lilac', '#d3c2f0'], sky: ['Sky', '#bcdcf2'], sage: ['Sage', '#bcd6bd'], sand: ['Sand', '#dfc3a0'], black: ['Black', '#4d4759'] },
+  cut: { shirt: ['Shirt and trousers'], dress: ['Long dress'] },
+  tone: { sky: ['Sky', '#a9d3f3', '#f4fbff'], rose: ['Rose', '#f6b3c8', '#fff0f4'], lilac: ['Lilac', '#cdb8f1', '#f6f0ff'], sage: ['Sage', '#b4d8b8', '#f4fbf0'], sand: ['Sand', '#ecd2a9', '#fff8ea'], navy: ['Navy', '#66779f', '#e6ecf8'], coral: ['Coral', '#f7a48f', '#fff1ea'] },
+}
+/** How each of them starts, until they choose for themselves. */
+export const START = {
+  a: { skin: 'wheat', hair: 'short', shade: 'black', beard: 'short', iris: 'dark', veil: 'sand', cut: 'shirt', tone: 'sky' },
+  b: { skin: 'warm', hair: 'hijab', shade: 'dark', beard: 'none', iris: 'dark', veil: 'rose', cut: 'dress', tone: 'lilac' },
+  kid: { skin: 'warm', hair: 'pigtails', shade: 'dark', beard: 'none', iris: 'dark', veil: 'lilac', cut: 'dress', tone: 'rose' },
+}
+
 /** Finishes: a pattern and its colours. renovate.js draws the patterns. */
 export const FINISH = {
   // Floors

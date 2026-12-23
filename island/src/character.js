@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { G, add, group, mat, glow } from './kit.js'
 import { coat } from './fur.js'
 import { special } from './special.js'
+import { person } from './people.js'
 export const COLORS = {
   // main, soft, deep
   cream: ['#fff4e3', '#ffd9c7', '#f2a7a0'], ginger: ['#f7bb84', '#fff1df', '#e58d63'], cocoa: ['#b98a6c', '#f3dcc6', '#8a5c43'], bark: ['#958975', '#f1e6d6', '#e3bcae'],
@@ -13,7 +14,6 @@ export const LOOKS = {
   eyes: { dark: '#4a3040', amber: '#f4b63a', green: '#86cb6c', moss: '#b3b878', blue: '#6cb8f0' },
   ears: { up: 'Pointy ears', folded: 'Folded ears' },
 }
-export const SPECIES = { cat: 'Cat', bunny: 'Bunny', bear: 'Bear', fox: 'Fox' }
 const INK = '#4a3040'
 
 const WEAR = {
@@ -71,9 +71,10 @@ const cuffs = (p, c, w = .125) => p.arms.forEach((a, k) => add(a, G.cyl(w * 1.17
 // A scarf round the whole head: everything but the face
 const veil = (h, p, c, edge) => {
   add(h, new THREE.SphereGeometry(1, 32, 20, 0, Math.PI * 2, 0, 1.92), c, [0, .0, -.01], [.625, .6, .555], [-Math.PI / 2, 0, 0], { side: 2 })
-  add(h, G.ring(.5, .042), edge, [0, -.005, .2], [1.165, 1.035, 1]); p.ears.forEach(e => { e.visible = false })
+  add(h, G.ring(.5, .042), edge, [0, -.005, .2], [1.165, 1.035, 1]); p.cover(c, edge)
   add(p.body, G.lathe([[.27, .86], [.36, .72], [.42, .55], [.4, .54]]), c, [0, 0, .01], 1, [0, 0, 0], { side: 2 })
 }
+const VEILS = ['lihaf', 'hijab', 'prayveil', 'prayveilsmall']
 const bloom = (g, c, at, k = 1) => { add(g, G.ball(), c, at, .036 * k); add(g, G.ball(), '#ffe08a', at.map(v => v * 1.03), .017 * k) }
 const prayVeil = (h, p, c, edge, F) => { veil(h, p, c, edge); for (let i = 0; i < 26; i++) { const a = i * 2.4, th = .4 + (i % 6) * .25; bloom(h, F[i % 2], [Math.cos(a) * Math.sin(th) * .622, Math.sin(a) * Math.sin(th) * .557, -Math.cos(th) * .6]) } }
 const prayGown = (p, c, edge, F) => { robe(p, c, { r: .5, y: .05, w: .16 }); hem(p, edge, .49, .07, .022); cuffs(p, edge, .155)
@@ -111,7 +112,7 @@ Object.assign(WEAR, {
   matcha: (g, p) => { const c = group(p.arms[1], [.02, -.3, .13]); c.userData.held = 1; add(c, G.lathe([[.125, .15], [.12, .05], [.06, 0]]), '#6d9b6a', [0, -.05, 0], 1, [0, 0, 0], { side: 2 }); add(c, G.cyl(.115, .11, .02, 18), '#b5d97c', [0, .08, 0]) },
   karak: (g, p) => { const c = group(p.arms[1], [.02, -.3, .13]); c.userData.held = 1; add(c, G.cyl(.08, .06, .17, 16), '#d99a5b'); add(c, G.cyl(.083, .082, .03, 16), '#fff3df', [0, .09, 0]); add(c, G.cyl(.065, .065, .035, 16), '#e6b078', [0, .093, 0]) },
   book: (g, p) => { const b = group(p.arms[1], [.02, -.27, .15]); b.userData.held = 1; b.rotation.y = -.4; add(b, G.box(.26, .34, .035, .02), '#3f8f88', [0, .04, .035]); add(b, G.box(.23, .31, .05, .01), '#fffaf0', [.01, .04, 0]); add(b, G.box(.26, .34, .02, .02), '#3f8f88', [0, .04, -.035]); add(b, G.star(), '#ffd05c', [0, .06, .058], .055) },
-  umbrella: (g, p) => { const u = group(p.body, [.46, .42, .1]); u.rotation.z = .1; add(u, G.cyl(.018, .018, 1.55, 8), '#8a5c43', [0, .72, 0]); add(u, G.ring(.06, .018, Math.PI), '#8a5c43', [-.06, -.05, 0], 1, [0, 0, Math.PI])
+  umbrella: (g, p) => { const u = group(p.body, [.5, .56, .1]); u.rotation.z = .1; add(u, G.cyl(.018, .018, 1.55, 8), '#8a5c43', [0, .72, 0]); add(u, G.ring(.06, .018, Math.PI), '#8a5c43', [-.06, -.05, 0], 1, [0, 0, Math.PI])
     for (let i = 0; i < 8; i++) add(u, new THREE.SphereGeometry(.8, 6, 8, i * Math.PI / 4, Math.PI / 4, 0, 1.12), i % 2 ? '#e2425f' : '#ffffff', [0, .72, 0], 1, [0, 0, 0], { side: 2 }); add(u, G.ball(), '#8a5c43', [0, 1.54, 0], .035); u.userData.sway = true; p.sway.push(u) },
 })
 const top = (p, c) => { add(p.body, G.ball(), c, [0, .52, 0], [.365, .33, .34]); sleeves(p, c) }
@@ -186,38 +187,18 @@ export function makePet() {
   return p
 }
 
+/** One of the people. look: what PERSON in catalog.js offers. */
 export function makeCharacter() {
   const root = new THREE.Group(), p = { root, sway: [], phase: Math.random() * 9 }
   let look = ''
-  p.dress = ({ species = 'cat', color = 'cream', look: L = {}, equipped = {}, small = false }) => {
-    const key = JSON.stringify([species, color, L, equipped, small, equipped.hat === 'namihat' && PAL])
+  p.dress = ({ look: L = {}, equipped = {}, small = false, bath = false }) => {
+    const key = JSON.stringify([L, equipped, small, bath, equipped.hat === 'namihat' && PAL])
     if (key === look) return; look = key
     root.clear(); p.sway = []
-    const [main, soft, deep] = COLORS[color] || COLORS.cream, fur = coat(color, main, L.pattern), dim = color === 'night'
-    p.rig = group(root); p.body = group(p.rig); p.head = group(p.rig, [0, 1.13, 0], 0, small ? 1.14 : 1)
-    add(p.body, G.ball(), fur.body, [0, .48, 0], [.34, .37, .31]); if (!fur.white) add(p.body, G.ball(), soft, [0, .45, .13], [.225, .255, .2])
-    p.legs = [-1, 1].map(s => { const l = group(p.rig, [s * .16, .2, 0]); add(l, G.ball(), fur.limb, [0, -.06, .04], [.13, .14, .17]); return l })
-    p.arms = [-1, 1].map(s => { const a = group(p.rig, [s * .32, .66, .02]); add(a, G.ball(), fur.limb, [s * .02, -.13, 0], [.09, .18, .09]); return a })
-    const h = p.head
-    add(h, G.ball(), fur.head, [0, 0, 0], [.56, .49, .5])
-    p.eyes = eyes(h, L.eyes, dim, [.21, -.02, .445], .4)
-    for (const s of [-1, 1]) add(h, G.ball(), dim ? '#a8718f' : '#ff9dba', [s * .34, -.15, .37], [.085, .05, .03], [0, s * .75, 0])
-    if (species === 'bear' || species === 'fox') add(h, G.ball(), species === 'fox' ? '#ffffff' : soft, [0, -.13, .42], [.17, .12, .12])
-    const nz = species === 'bear' || species === 'fox' ? .535 : .495, line = dim && !fur.white && species !== 'fox' ? '#d9cbe4' : INK
-    add(h, G.ball(), species === 'bunny' ? deep : dim ? '#e79ab4' : INK, [0, -.09, nz], [.04, .028, .025])
-    for (const s of [-1, 1]) add(h, G.ring(.035, .011, Math.PI), line, [s * .035, -.14, nz - .012], 1, [0, 0, Math.PI])
-    const ears = { // each ear sits outside where hats go
-      bunny: s => { const e = group(h, [s * .27, .34, -.04]); e.rotation.z = -s * .32; add(e, G.ball(), main, [0, .38, 0], [.135, .44, .09]); add(e, G.ball(), deep, [0, .38, .055], [.07, .32, .05]); return e },
-      cat: s => catEar(h, s, [s * .34, .3, 0], fur.ears[s < 0 ? 0 : 1], deep, L.ears === 'folded'),
-      bear: s => { const e = group(h, [s * .4, .33, 0]); add(e, G.ball(), main, [0, .04, 0], [.18, .18, .11]); add(e, G.ball(), deep, [0, .04, .06], [.1, .1, .07]); return e },
-      fox: s => { const e = group(h, [s * .33, .3, 0]); e.rotation.z = -s * .35; add(e, G.cone(.22, .46, 18), main, [0, .17, 0], [1, 1, .6]); add(e, G.cone(.12, .28, 18), '#ffffff', [0, .14, .07], [1, 1, .5]); return e },
-    }[species]
-    p.ears = [ears(-1), ears(1)]
-    p.tail = group(p.body, [0, .36, -.28])
-    if (species === 'cat') { add(p.tail, G.ring(.2, .055, Math.PI * 1.1), fur.tail, [0, .14, -.12], 1, [0, Math.PI / 2, -1.2]) }
-    else if (species === 'fox') { add(p.tail, G.ball(), main, [0, .08, -.2], [.16, .17, .28], [.6, 0, 0]); add(p.tail, G.ball(), '#ffffff', [0, .2, -.39], [.1, .11, .13], [.6, 0, 0]) }
-    else add(p.tail, G.ball(), species === 'bunny' ? '#ffffff' : main, [0, 0, -.05], species === 'bunny' ? .13 : .09)
-    for (const slot of ['body', 'back', 'hat']) if (WEAR[equipped[slot]]) WEAR[equipped[slot]](h, p)
+    person(p, L, { small, bath, dressed: !!WEAR[equipped.body] && equipped.body !== 'scarf' })
+    const scarfed = VEILS.includes(equipped.hat); if (p.tuft && equipped.hat && !['bow', 'daisy', 'rosecrown', 'moonhalo', 'headset'].includes(equipped.hat)) p.tuft.visible = false // hats lie flat
+    if (p.veil && !scarfed) p.veil((c, edge) => veil(p.head, p, c, edge))
+    for (const slot of ['body', 'back', 'hat']) if (WEAR[equipped[slot]]) WEAR[equipped[slot]](slot === 'hat' && !scarfed ? p.crown : p.head, p)
     root.traverse(m => { m.receiveShadow = false }) // keeps faces clean and bright
   }
   // mode: idle | walk | sleep | cheer | clap | sit | lie | type | lift | stir | wash | push | climb | ring | whee | fly | dig. p.sip, 0 to 1, brings what they hold up to the mouth.
@@ -245,8 +226,6 @@ export function makeCharacter() {
     arm.position.set(.32 - sip * .2, .66 + sip * .23, .02 + sip * .3)
     if (sip) { arm.rotation.x += (-1.75 - arm.rotation.x) * sip; arm.rotation.z += (-.42 - arm.rotation.z) * sip; p.head.rotation.x -= tip * .16 }
     for (const c of arm.children) if (c.userData.held) c.rotation.x = sip * 1.75 - tip * .75
-    p.ears.forEach((e, k) => { e.rotation.x = walk ? Math.sin(w * 2) * .1 - .12 : Math.sin(i * .8 + k) * .04 })
-    p.tail.rotation.y = Math.sin(t * (walk ? 9 : 2.4)) * .25
     const blink = sleep || lie || tip > .3 ? .1 : Math.sin(t * .9 + p.phase) > .992 ? .1 : 1
     p.eyes.forEach(e => { e.scale.y = blink })
     for (const s of p.sway) s.userData.sway ? s.rotation.z = Math.sin(t * 1.7) * .09 : s.rotation.y = s.userData.flap * (.35 + Math.sin(t * 5) * .22)

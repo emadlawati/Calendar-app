@@ -98,9 +98,10 @@ try {
   check("deleting a finished task still works and takes nothing back", (await isle(A.him)).body.players.a.pearls === 70 && !(await p.task.findUnique({ where: { id: his.id } })));
 
   section("Shop, shells and mail");
-  check("a character is needed to be valid", (await isle(A.him, "profile", { name: "Imad", species: "dragon", color: "sky" })).status === 400);
-  s = (await isle(A.him, "profile", { name: "Imad", species: "cat", color: "sky" })).body;
-  check("profile saves", s.players.a.name === "Imad" && s.players.a.species === "cat");
+  check("a made-up look is refused", (await isle(A.him, "profile", { name: "Imad", hair: "antlers" })).status === 400 && (await isle(A.him, "profile", { name: "Imad", hair: "toString" })).status === 400);
+  s = (await isle(A.him, "profile", { name: "Imad", hair: "curly", beard: "full" })).body;
+  check("profile saves", s.players.a.name === "Imad" && s.players.a.look.hair === "curly" && s.players.a.look.beard === "full");
+  check("whoever has not chosen starts with a look of their own", s.players.b.look.hair === "hijab" && s.players.b.look.cut === "dress", s.players.b.look);
   const buys = await Promise.all([isle(A.him, "buy", { item: "scarf" }), isle(A.him, "buy", { item: "scarf" }), isle(A.him, "buy", { item: "scarf" })]);
   s = (await isle(A.him)).body;
   check("three quick taps buy one scarf", buys.filter((r) => r.status === 200).length === 1 && s.players.a.pearls === 50, s.players.a);
@@ -120,13 +121,14 @@ try {
   check("no gift without a cat", (await isle(A.him)).body.gift === false && (await isle(A.him, "gift")).status === 400);
   check("cannot dress someone who is not there", (await isle(A.him, "family", { who: "kid", ...coat })).status === 400);
   await p.islandState.update({ where: { coupleId: A.id }, data: { family: { kid: { name: "Kid", born: "2025-05-02" }, cat: { name: "Cat" } } } });
-  await Promise.all([isle(A.him, "family", { who: "cat", ...coat }), isle(A.him, "family", { who: "kid", ...coat, hat: "scarf", body: "scarf", back: "bee" })]);
+  await Promise.all([isle(A.him, "family", { who: "cat", ...coat }), isle(A.him, "family", { who: "kid", hair: "curly", beard: "full", hat: "scarf", body: "scarf", back: "bee" })]);
   s = (await isle(A.him)).body;
-  check("both changes made at once are kept", s.family.cat.color === "night" && s.family.kid.look?.ears === "folded", s.family);
+  check("both changes made at once are kept", s.family.cat.color === "night" && s.family.kid.look?.hair === "curly" && s.family.kid.look?.beard === "none", s.family);
   check("names and birthdays survive a change of coat", s.family.kid.name === "Kid" && s.family.kid.born === "2025-05-02");
   check("she borrows what they own, in its own place, and nothing else", JSON.stringify(s.family.kid.equipped) === '{"body":"scarf"}', s.family.kid.equipped);
   check("a made-up pattern is refused", (await isle(A.him, "family", { who: "cat", ...coat, pattern: "zebra" })).status === 400);
-  check("a player keeps their markings", (await isle(A.him, "profile", { name: "Imad", species: "cat", ...coat })).body.players.a.look.pattern === "tuxedo");
+  await p.islandPlayer.updateMany({ where: { coupleId: A.id, role: "Husband" }, data: { look: { pattern: "tabby", ears: "up" } } });
+  check("someone saved as a cat comes back as a person", (await isle(A.him)).body.players.a.look.beard === "short");
   const before = s.players.a.pearls;
   await Promise.all([isle(A.him, "gift"), isle(A.him, "gift"), isle(A.him, "gift")]);
   s = (await isle(A.him)).body;

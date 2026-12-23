@@ -148,7 +148,8 @@ legend { padding: 14px 2px 5px }
 .wrap .pick { display: flex; flex-wrap: wrap }
 .wrap .pick span { padding: 4px 14px }
 .dots { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, 48px) }
-#profile:not([data-species=cat]) .cats { display: none }
+#profile[data-hair=hijab] .locks, #profile:not([data-hair=hijab]) .veils { display: none }
+.gap { height: 10px }
 .lead.small { margin-top: 12px; padding: 0; min-height: 0; font-size: 14px }
 .pair { display: flex; gap: 6px }
 .pair .btn { flex: 1 }

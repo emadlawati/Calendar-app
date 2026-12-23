@@ -86,7 +86,7 @@ export function makeGame(canvas, on, first) {
 
   const sitDown = (w, key, n) => { const s = world.seats[key]; if (!s) return; w.sit = key; w.n = n; w.path = []; w.heading = undefined; w.doing = null; if (s.move) return;[w.x, w.z] = s.at[n]; w.face = s.face[n] }
   // What is in their hands: whatever this seat or job needs, or else what they picked up
-  const dressUp = w => { if (!w.look) return; const s = w.sit && world.seats[w.sit], item = w.doing?.item || s?.item || w.hold; w.char.dress(s?.bare ? { ...w.look, equipped: {} } : item ? { ...w.look, equipped: { ...w.look.equipped, back: item } } : w.look) }
+  const dressUp = w => { if (!w.look) return; const s = w.sit && world.seats[w.sit], item = w.doing?.item || s?.item || w.hold; w.char.dress(s?.bare ? { ...w.look, equipped: {}, bath: true } : item ? { ...w.look, equipped: { ...w.look.equipped, back: item } } : w.look) }
   const tasty = w => { const s = w.sit && world.seats[w.sit]; return !s?.item && !s?.bare && s?.mode !== 'lie' && s?.mode !== 'type' && TASTY.includes(w.hold || w.look?.equipped?.back) }
   const sip = w => { if (!tasty(w) || w.sip || w.doing) return false; w.sip = SIP; w.rest = 7 + Math.random() * 6; if (w === me || together()) play('sip'); return true }
   const sipCurve = left => { const k = 1 - left / SIP, e = v => v * v * (3 - 2 * v); return left <= 0 ? 0 : k < .25 ? e(k / .25) : k > .78 ? e((1 - k) / .22) : 1 }
@@ -322,7 +322,7 @@ export function picture(look, slot) {
   if (!saved.has(key)) {
     char.dress(look); char.phase = 0; char.update(1, 'idle'); const held = HELD.includes(look.equipped.back)
     char.root.rotation.y = held ? -.4 : slot === 'back' ? 2.5 : .32
-    const [y, d] = ['balloon', 'umbrella', 'moonstring', 'raincloud'].includes(look.equipped.back) ? [1.4, 6] : ['namihat', 'guardhat', 'palmhat', 'moonhalo'].includes(look.equipped.hat) ? [1.45, 4.7] : ['latte', 'book', 'v60', 'matcha', 'karak', 'cakeslice', 'dallah', 'camera', 'pancakes', 'omelette', 'strawcake', 'basque', ...Object.keys(GRILL), ...Object.keys(FEAST)].includes(look.equipped.back) ? [.75, 4] : slot === 'hat' ? (look.species === 'bunny' ? [1.42, 4.3] : [1.22, 3.9]) : slot === 'body' ? [.85, 4.6] : [1.1, 5.3]
+    const [y, d] = ['balloon', 'umbrella', 'moonstring', 'raincloud'].includes(look.equipped.back) ? [1.4, 6] : ['namihat', 'guardhat', 'palmhat', 'moonhalo'].includes(look.equipped.hat) ? [1.45, 4.7] : ['latte', 'book', 'v60', 'matcha', 'karak', 'cakeslice', 'dallah', 'camera', 'pancakes', 'omelette', 'strawcake', 'basque', ...Object.keys(GRILL), ...Object.keys(FEAST)].includes(look.equipped.back) ? [.75, 4] : slot === 'hat' ? [1.22, 3.9] : slot === 'body' ? [.85, 4.6] : [1.1, 5.3]
     cam.position.set(0, y + .35, d); cam.lookAt(0, y, 0); r.render(scene, cam); saved.set(key, r.domElement.toDataURL())
   }
   return saved.get(key)

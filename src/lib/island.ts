@@ -5,7 +5,7 @@ import type { User } from "./types";
 import { randomUUID } from "crypto";
 import { IslandError, muscatDay, other, ownCouple, sideOf } from "./island-base";
 import { collect, gardens, moreAct, sharedExtras, shellKind } from "./island-more";
-import { ANIMALS, BRICKS, FEAST, FOODS, GRILL, GROWN, KEEPSAKES, MAX_ANIMALS, partOf, roomOf, TOYS } from "../../island/src/catalog.js";
+import { PERSON, START, ANIMALS, BRICKS, FEAST, FOODS, GRILL, GROWN, KEEPSAKES, MAX_ANIMALS, partOf, roomOf, TOYS } from "../../island/src/catalog.js";
 
 /**
  * The island's rules.
@@ -18,7 +18,6 @@ import { ANIMALS, BRICKS, FEAST, FOODS, GRILL, GROWN, KEEPSAKES, MAX_ANIMALS, pa
 /** Every task earns the same. Nobody should have to grade the dishes. */
 export const REWARD = { pearls: 20, stars: 2 };
 
-const SPECIES = ["cat", "bunny", "bear", "fox"];
 const COLORS = ["cream", "ginger", "smoke", "night", "cocoa", "bark", "pink", "sky", "lilac", "mint"];
 const LOOK = {
   pattern: ["plain", "tabby", "wild", "tuxedo", "calico", "points"],
@@ -164,6 +163,19 @@ const readName = (name: string) => {
   return name;
 };
 
+const withPerson = (f: Family): Family => (f.kid ? { ...f, kid: { ...f.kid, look: personOf("kid", f.kid.look) } } : f);
+
+/** How a person looks, from the page, or a refusal. */
+function readPerson(data: Record<string, unknown>): Record<string, string> {
+  return Object.fromEntries(Object.entries(PERSON).map(([k, allowed]) => {
+    const v = data[k];
+    if (typeof v !== "string" || !Object.hasOwn(allowed, v)) throw new IslandError("Pick one of the looks shown.");
+    return [k, v];
+  }));
+}
+/** Anyone who has not chosen yet starts with a look of their own. */
+const personOf = (who: "a" | "b" | "kid", look: unknown): Record<string, string> => ({ ...START[who], ...(look as Record<string, string> | null) });
+
 /** Colour and markings from the page, or a refusal. */
 function readCoat(data: Record<string, unknown>) {
   const one = (k: string, allowed: string[]) => {
@@ -269,11 +281,11 @@ export async function islandState(role: User) {
     players: Object.fromEntries(players.map((p) => [sideOf(p.role), {
       id: sideOf(p.role), name: p.name,
       realName: members.find((m) => m.role === p.role)?.name ?? "",
-      species: p.species, color: p.color, look: p.look, pearls: p.pearls, equipped: p.equipped,
+      look: personOf(sideOf(p.role)!, p.look), pearls: p.pearls, equipped: p.equipped,
       owned: owned.filter((o) => o.role === p.role).map((o) => o.item),
     }])),
     shells: me.shellsDay === today ? me.shells : [],
-    family: state.family,
+    family: withPerson(state.family as Family),
     home: state.home,
     bricks: state.bricks,
     renovation: state.renovation,
@@ -304,9 +316,8 @@ export async function islandAct(role: User, action: string, data: Record<string,
     case "profile": {
       const name = text("name");
       if (!name || name.length > 20) throw new IslandError("Names can be 1 to 20 letters.");
-      if (!SPECIES.includes(text("species"))) throw new IslandError("Pick one of the characters shown.");
       await prisma.islandPlayer.updateMany({
-        where: { role }, data: { name, species: text("species"), ...readCoat(data) },
+        where: { role }, data: { name, look: personOf(sideOf(role)!, readPerson({ ...START[sideOf(role)!], ...data })) },
       });
       return;
     }
@@ -322,7 +333,7 @@ export async function islandAct(role: User, action: string, data: Record<string,
         const all = family as Family;
         const member = who === "kid" ? all.kid : who === "cat" ? all.cat : undefined;
         if (!member) throw new IslandError("Nobody by that name lives here.");
-        const next: Member = { ...member, ...readCoat(data) };
+        const next: Member = { ...member, ...(who === "kid" ? { look: readPerson({ ...START.kid, ...data, beard: "none" }) } : readCoat(data)) };
         if (who === "kid") {
           const owned = (await tx.islandOwned.findMany({ where: { coupleId } })).map((o) => o.item);
           next.equipped = {};

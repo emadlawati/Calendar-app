@@ -144,12 +144,12 @@ export function makeFamily(scene, world, labels) {
     kid, cat, yami,
     set(f, gift) {
       show(kid, !!f.kid); show(cat, !!f.cat); show(yami, !!f.memory)
-      if (f.kid) { kid.name = f.kid.name; kid.size = sizeOf(ageOf(f.kid.born)); kid.char.dress({ ...f.kid, species: 'cat', small: true }); kid.tag.textContent = f.kid.name }
+      if (f.kid) { kid.name = f.kid.name; kid.size = sizeOf(ageOf(f.kid.born)); kid.char.dress({ ...f.kid, small: true }); kid.tag.textContent = f.kid.name }
       if (f.cat) { cat.name = f.cat.name; cat.missing = f.cat.missing; Object.assign(PAL, { color: f.cat.color, look: f.cat.look, missing: f.cat.missing }); cat.char.dress({ ...f.cat, collar: '#ee5d7c' }); cat.char.root.add(parcel); cat.gift = gift; parcel.visible = gift; cat.tag.textContent = f.cat.name }
       if (f.memory) { yami.name = f.memory.name; yami.char.dress(f.memory); yami.tag.textContent = f.memory.name; yami.yaw = .25; if (!glade) buildGlade() }
     },
     /** Dress up without saving, for the wardrobe. */
-    preview(who, look) { who === 'kid' ? kid.char.dress({ ...look, species: 'cat', small: true }) : (cat.char.dress({ ...look, missing: cat.missing, collar: '#ee5d7c' }), cat.char.root.add(parcel)) },
+    preview(who, look) { who === 'kid' ? kid.char.dress({ ...look, small: true }) : (cat.char.dress({ ...look, missing: cat.missing, collar: '#ee5d7c' }), cat.char.root.add(parcel)) },
     update(t, dt, lead, posing, spin) {
       for (const [w, id] of [[kid, 'kid'], [cat, 'cat'], [yami, 'yami']]) {
         if (!w.on) continue

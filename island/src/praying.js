@@ -19,16 +19,15 @@ function mat(parent, x, z, c, edge, gold, s = 1) {
 }
 const close = (p, line, k = 1) => p.eyes.forEach(e => { e.clear(); e.scale.setScalar(k); add(e, G.ring(.07, .014, Math.PI), line, [0, .015, .03], [1, .75, 1], [0, 0, Math.PI]) })
 const lash = look => look.color === 'night' ? '#d9cbe4' : '#4a3040'
-/** Hands raised for qunut, eyes lowered. */
-function qunut(p, look) {
+/** Standing with the hands down by the sides, eyes lowered. */
+function stands(p, look) {
   p.phase = 0; p.update(0, 'idle')
-  p.arms.forEach((a, k) => { const s = k ? 1 : -1; a.position.set(s * .2, .55, .3); a.rotation.set(-2.25, 0, s * .16) })
+  p.arms.forEach((a, k) => { const s = k ? 1 : -1; a.position.x = s * .37; a.rotation.set(0, 0, s * .12); a.children[1].position.set(s * .02, -.31, .04) })
   p.head.rotation.set(.08, 0, 0); close(p, lash(look))
 }
 function catPrays(p, look) {
   p.phase = 0; for (let i = 0; i < 40; i++) p.update(0, 'sit', .2)
   p.head.rotation.set(.06, 0, 0); close(p, lash(look), .68)
-  p.legs.slice(0, 2).forEach((l, n) => { l.position.y = .42; l.position.z = .22; l.rotation.set(-1.75, 0, n ? -.12 : .12) })
 }
 function room(scene, id) {
   const [top, low] = SKY[id]
@@ -53,12 +52,12 @@ function room(scene, id) {
 /** f: { imad, budoor, kid, cat, memory }, each as the island keeps them. Gives back a picture address. */
 export function prayingPicture(id, f, w = 960, h = 1120) {
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#fff1e2'); room(scene, id)
-  const place = (made, look, x, z, y, size, colors, big) => { if (!look) return; made.dress(look); mat(scene, x, z, ...colors, big); made.root.position.set(x, .05, z + y); made.root.scale.setScalar(size); scene.add(made.root); (made.legs.length > 2 ? catPrays : qunut)(made, look) }
-  const wear = (p, hat, body) => p && { species: p.species, color: p.color, look: p.look, equipped: { hat, body } }
+  const place = (made, look, x, z, y, size, colors, big) => { if (!look) return; made.dress(look); mat(scene, x, z, ...colors, big); made.root.position.set(x, .05, z + y); made.root.scale.setScalar(size); scene.add(made.root); (made.legs.length > 2 ? catPrays : stands)(made, look) }
+  const wear = (p, hat, body) => p && { look: p.look, equipped: { hat, body } }
   // Imad leads, and the others stand in one row behind him
   place(makeCharacter(), wear(f.imad, 'kumma', 'dishdasha'), 0, 1.75, -.3, 1, ['#2f8f83', '#1f6f68', '#f0cf86'], 1)
   place(makeCharacter(), wear(f.budoor, 'prayveil', 'praygown'), 1.14, -.75, -.3, .97, ['#d9688f', '#b8456f', '#ffe0a3'], 1)
-  place(makeCharacter(), f.kid && { ...wear(f.kid, 'prayveilsmall', 'praygownsmall'), species: 'cat', small: true }, -1.08, -.75, -.24, f.kid?.size || .5, ['#a98fe0', '#8369c4', '#ffe9b0'], .8)
+  place(makeCharacter(), f.kid && { ...wear(f.kid, 'prayveilsmall', 'praygownsmall'), small: true }, -1.08, -.75, -.24, f.kid?.size || .5, ['#a98fe0', '#8369c4', '#ffe9b0'], .8)
   place(makePet(), f.cat && { ...f.cat, collar: '#ee5d7c' }, -1.95, -.75, -.2, .98, ['#f0a24f', '#d17d2b', '#fff0c4'], .72)
   place(makePet(), f.memory, 2.02, -.75, -.2, .98, ['#6fa8dc', '#4b83bb', '#fff0c4'], .72)
   const warm = id === 'dhuhr' ? '#fff8ea' : id === 'fajr' ? '#ffeaf0' : '#ffe2c4', sun = new THREE.DirectionalLight(warm, 2)

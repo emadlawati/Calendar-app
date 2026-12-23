@@ -1,0 +1,6 @@
+<!doctype html><meta charset=utf-8><body style="margin:0"><script type=module>
+import { prayingPicture } from '../src/praying.js'
+import { START } from '../src/catalog.js'
+const i = new Image(); i.style.height = '100vh'
+i.src = prayingPicture(new URLSearchParams(location.search).get('pray') || 'dhuhr', { imad: { look: START.a }, budoor: { look: START.b }, kid: { look: START.kid, size: .5 }, cat: { color: 'bark', look: { pattern: 'wild', eyes: 'moss' }, missing: 'frontLeft' }, memory: { color: 'night', look: { ears: 'folded' } } }); document.body.append(i)
+</script>
